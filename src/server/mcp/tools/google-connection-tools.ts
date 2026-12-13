@@ -205,7 +205,7 @@ export const setSearchConsoleSiteTool = {
     annotations: setAnnotations,
   },
   handler: withMcpProjectAuth(async (args: SetSiteArgs, context) => {
-    requireOrgPermission(context.auth, { integration: ["manage"] });
+    requireOrgPermission(context.auth, { googleConnection: ["manage"] });
     const connection = await GscService.setSite({
       projectId: args.projectId,
       organizationId: context.auth.organizationId,
@@ -357,7 +357,7 @@ export const setGoogleAnalyticsPropertyTool = {
     annotations: setAnnotations,
   },
   handler: withMcpProjectAuth(async (args: SetPropertyArgs, context) => {
-    requireOrgPermission(context.auth, { integration: ["manage"] });
+    requireOrgPermission(context.auth, { googleConnection: ["manage"] });
     const connection = await Ga4Service.setProperty({
       projectId: args.projectId,
       organizationId: context.auth.organizationId,

@@ -19,8 +19,12 @@ const statement = {
   // accessAll: open every project in the organization. Without it, a member
   // opens only the projects picked for them (member_projects).
   project: ["create", "delete", "accessAll"],
-  // GSC/GA4 connect, re-point, disconnect.
+  // Embeds, crawler access (Shopify) and other integrations.
   integration: ["manage"],
+  // GSC/GA4 connect, re-point, disconnect. Split from `integration` so a
+  // member can link their own Google account inside the projects picked for
+  // them without also getting embeds or crawler access.
+  googleConnection: ["manage"],
 } as const;
 
 export const orgAccessControl = createAccessControl(statement);
@@ -31,16 +35,20 @@ export const orgRoles = {
     billing: ["manage"],
     project: ["create", "delete", "accessAll"],
     integration: ["manage"],
+    googleConnection: ["manage"],
   }),
   admin: orgAccessControl.newRole({
     ...adminAc.statements,
     project: ["create", "delete", "accessAll"],
     integration: ["manage"],
+    googleConnection: ["manage"],
   }),
   // A teammate picked for specific projects: full research access inside
-  // them, but no managing the org, billing, projects, or integrations.
+  // them, plus linking Google (Search Console, Analytics). No managing the
+  // org, billing, projects, embeds or other integrations.
   member: orgAccessControl.newRole({
     ...memberAc.statements,
+    googleConnection: ["manage"],
   }),
 };
 

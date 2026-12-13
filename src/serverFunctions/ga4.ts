@@ -44,7 +44,9 @@ export const getGa4Connection = createServerFn({ method: "POST" })
       ]);
     return {
       connected: Boolean(connection),
-      canManage: hasOrgPermission(context.role, { integration: ["manage"] }),
+      canManage: hasOrgPermission(context.role, {
+        googleConnection: ["manage"],
+      }),
       currentUserHasGrant,
       googleOAuthConfigured,
       propertyId: connection?.propertyId ?? null,
@@ -165,7 +167,7 @@ export const setGa4Property = createServerFn({ method: "POST" })
   .middleware(requireProjectContext)
   .validator(setPropertySchema)
   .handler(async ({ data, context }) => {
-    requireOrgPermission(context, { integration: ["manage"] });
+    requireOrgPermission(context, { googleConnection: ["manage"] });
     const connection = await Ga4Service.setProperty({
       projectId: context.projectId,
       organizationId: context.organizationId,
@@ -196,7 +198,7 @@ export const disconnectGa4 = createServerFn({ method: "POST" })
   .middleware(requireProjectContext)
   .validator(projectScopedSchema)
   .handler(async ({ context }) => {
-    requireOrgPermission(context, { integration: ["manage"] });
+    requireOrgPermission(context, { googleConnection: ["manage"] });
     await Ga4Service.disconnect({ projectId: context.projectId });
     waitUntil(
       captureServerEvent({

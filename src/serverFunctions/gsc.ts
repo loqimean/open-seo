@@ -51,7 +51,9 @@ export const getGscConnection = createServerFn({ method: "POST" })
       ]);
     return {
       connected: Boolean(connection),
-      canManage: hasOrgPermission(context.role, { integration: ["manage"] }),
+      canManage: hasOrgPermission(context.role, {
+        googleConnection: ["manage"],
+      }),
       currentUserHasGrant,
       googleOAuthConfigured,
       siteUrl: connection?.siteUrl ?? null,
@@ -106,7 +108,7 @@ export const setGscSite = createServerFn({ method: "POST" })
   .middleware(requireProjectContext)
   .validator(setSiteSchema)
   .handler(async ({ data, context }) => {
-    requireOrgPermission(context, { integration: ["manage"] });
+    requireOrgPermission(context, { googleConnection: ["manage"] });
     const connection = await GscService.setSite({
       projectId: context.projectId,
       organizationId: context.organizationId,
@@ -142,7 +144,7 @@ export const disconnectGsc = createServerFn({ method: "POST" })
   .middleware(requireProjectContext)
   .validator(projectScopedSchema)
   .handler(async ({ context }) => {
-    requireOrgPermission(context, { integration: ["manage"] });
+    requireOrgPermission(context, { googleConnection: ["manage"] });
     await GscService.disconnect({ projectId: context.projectId });
     waitUntil(
       captureServerEvent({
