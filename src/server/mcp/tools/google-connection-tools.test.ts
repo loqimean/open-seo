@@ -143,11 +143,19 @@ describe("Google connection MCP tools", () => {
     });
   });
 
-  it("rejects a member-role caller before touching the connection", async () => {
+  it("lets a member bind a project they can open", async () => {
+    const result = await setSearchConsoleSiteTool.handler(
+      setSiteArgs,
+      makeToolContext({ role: "member" }),
+    );
+    expect(mocks.GscService.setSite).toHaveBeenCalledTimes(1);
+    expect(result.structuredContent).toMatchObject({ ok: true });
+  });
+  it("rejects a caller whose role cannot connect Google before touching the connection", async () => {
     await expect(
       setSearchConsoleSiteTool.handler(
         setSiteArgs,
-        makeToolContext({ role: "member" }),
+        makeToolContext({ role: "viewer" }),
       ),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(mocks.GscService.setSite).not.toHaveBeenCalled();
