@@ -53,6 +53,8 @@ export const backlinksLookupSchema = z.object({
 
 export const backlinksOverviewInputSchema = backlinksLookupSchema.extend({
   projectId: z.string().min(1),
+  /** Skip the cache and pay for a live fetch. Set only by the Refresh button. */
+  refresh: z.boolean().optional(),
 });
 
 /* ------------------------------------------------------------------ */
@@ -161,6 +163,8 @@ export const BACKLINKS_DEFAULT_SORT = {
 
 const backlinksPageRequestBase = backlinksLookupSchema.extend({
   projectId: z.string().min(1),
+  /** Skip the cache and pay for a live fetch. Set only by the Refresh button. */
+  refresh: z.boolean().optional(),
   page: z.number().int().positive().default(1),
   pageSize: z
     .number()

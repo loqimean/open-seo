@@ -1,4 +1,6 @@
-import { buildCacheKey, getCached, setCached } from "@/server/lib/r2-cache";
+import { buildCacheKey, readCache } from "@/server/lib/r2-cache";
+import { SavedSearchService } from "@/server/features/saved-searches/services/SavedSearchService";
+import type { CachePolicy } from "@/shared/cache-policy";
 import { normalizeBacklinksTarget } from "@/server/lib/dataforseo";
 import type {
   BacklinksLookupInput,
@@ -18,8 +20,9 @@ import type { BillingCustomerContext } from "@/server/billing/subscription";
 import type { CreditFeature } from "@/shared/billing-credit-features";
 
 const defaultCache: BacklinksCache = {
-  get: getCached,
-  set: setCached,
+  get: readCache,
+  set: (key, data, ttlSeconds, search) =>
+    SavedSearchService.saveSearchResult(key, data, ttlSeconds, search),
 };
 
 type BacklinksPageCacheInput = {
@@ -43,14 +46,14 @@ function createBacklinksService(cache: BacklinksCache = defaultCache) {
       // feature. Applied to the DataForSEO calls, not the cache key, so cached
       // results stay shared across callers.
       creditFeature?: CreditFeature,
+      cachePolicy?: CachePolicy,
     ) {
       const cacheKey = await buildCacheKey("backlinks:overview:v2", {
         ...buildTargetCacheInput(input, billingCustomer),
       });
 
       return profileBacklinksOverview(
-        cache,
-        cacheKey,
+        { cache, key: cacheKey, policy: cachePolicy },
         input,
         billingCustomer,
         creditFeature,
@@ -60,6 +63,7 @@ function createBacklinksService(cache: BacklinksCache = defaultCache) {
       input: BacklinksRowsPageServiceInput,
       billingCustomer: BillingCustomerContext,
       options?: BacklinksSpamFilterOptions,
+      cachePolicy?: CachePolicy,
     ) {
       const cacheKey = await buildPageCacheKey(
         "backlinks:rows-page:v2",
@@ -69,8 +73,7 @@ function createBacklinksService(cache: BacklinksCache = defaultCache) {
       );
 
       return profileBacklinksRowsPage(
-        cache,
-        cacheKey,
+        { cache, key: cacheKey, policy: cachePolicy },
         input,
         billingCustomer,
         options,
@@ -80,6 +83,7 @@ function createBacklinksService(cache: BacklinksCache = defaultCache) {
       input: ReferringDomainsPageServiceInput,
       billingCustomer: BillingCustomerContext,
       options?: BacklinksSpamFilterOptions,
+      cachePolicy?: CachePolicy,
     ) {
       const cacheKey = await buildPageCacheKey(
         "backlinks:referring-domains-page",
@@ -89,8 +93,7 @@ function createBacklinksService(cache: BacklinksCache = defaultCache) {
       );
 
       return profileReferringDomainsPage(
-        cache,
-        cacheKey,
+        { cache, key: cacheKey, policy: cachePolicy },
         input,
         billingCustomer,
         options,
@@ -99,6 +102,7 @@ function createBacklinksService(cache: BacklinksCache = defaultCache) {
     async profileTopPagesPage(
       input: TopPagesPageServiceInput,
       billingCustomer: BillingCustomerContext,
+      cachePolicy?: CachePolicy,
     ) {
       const cacheKey = await buildPageCacheKey(
         "backlinks:top-pages-page",
@@ -106,7 +110,11 @@ function createBacklinksService(cache: BacklinksCache = defaultCache) {
         billingCustomer,
       );
 
-      return profileTopPagesPage(cache, cacheKey, input, billingCustomer);
+      return profileTopPagesPage(
+        { cache, key: cacheKey, policy: cachePolicy },
+        input,
+        billingCustomer,
+      );
     },
   } as const;
 }

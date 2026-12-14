@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { isRefreshing } from "@/client/lib/cache-refresh";
 import { getStandardErrorMessage } from "@/client/lib/error-messages";
 import { captureClientEvent } from "@/client/lib/posthog";
 import { LOCATIONS } from "@/client/features/keywords/utils";
@@ -85,7 +86,10 @@ export function buildKeywordResearchQueryKey(
     : ["keywordResearch", "idle"];
 }
 
-export function keywordResearchQueryFn(request: KeywordResearchRequest) {
+export function keywordResearchQueryFn(
+  request: KeywordResearchRequest,
+  refresh?: boolean,
+) {
   return researchKeywords({
     data: {
       projectId: request.projectId,
@@ -96,6 +100,7 @@ export function keywordResearchQueryFn(request: KeywordResearchRequest) {
       mode: request.mode,
       clickstream: request.clickstream,
       groupKeywords: request.groupKeywords,
+      refresh: refresh || undefined,
     },
   });
 }
@@ -151,7 +156,7 @@ export function useKeywordResearchData(
         throw new Error("Keyword research query ran without request params");
       }
 
-      return keywordResearchQueryFn(request);
+      return keywordResearchQueryFn(request, isRefreshing(queryKey));
     },
     enabled: request !== null,
     staleTime: KEYWORD_RESEARCH_STALE_TIME_MS,

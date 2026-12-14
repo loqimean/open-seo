@@ -31,6 +31,7 @@ import {
   getDomainSearchValidationErrors,
 } from "@/client/features/domain/domainSearchValidation";
 import { useDomainOverviewQuery } from "@/client/features/domain/hooks/useDomainOverviewQuery";
+import { CacheStaleNotice } from "@/client/features/saved-searches/CacheStaleNotice";
 import { DomainSearchBar } from "@/client/features/domain/components/DomainSearchBar";
 import { DomainSummary } from "@/client/features/domain/components/DomainSummary";
 import { KeywordsDock } from "@/client/features/domain/components/KeywordsDock";
@@ -80,6 +81,12 @@ type Props = {
 
 type DomainNavigate = Props["navigate"];
 type DomainSearchUpdate = Partial<DomainSearchParams>;
+
+const STALE_QUERIES = [
+  "domain-overview",
+  "domain-keywords",
+  "domain-pages",
+] as const;
 
 const KEYWORDS_ONLY_SORTS: ReadonlySet<DomainSortMode> = new Set([
   "rank",
@@ -613,6 +620,7 @@ export function DomainOverviewPage({
             />
           </div>
         ) : null}
+        <CacheStaleNotice projectId={projectId} queries={STALE_QUERIES} />
         <DomainSummary
           overview={overview}
           locationCode={routeState.locationCode}

@@ -48,6 +48,8 @@ export const domainOverviewSchema = z.object({
   scope: researchScopeSchema.optional(),
   locationCode: z.number().int().positive().optional(),
   languageCode: z.string().min(2).max(8).optional(),
+  /** Skip the cache and pay for a live fetch. Set only by the Refresh button. */
+  refresh: z.boolean().optional(),
 });
 
 /* ------------------------------------------------------------------ */
@@ -121,6 +123,8 @@ export const domainKeywordsPageRequestSchema = z.object({
   sortOrder: z.enum(domainSortOrders).default("desc"),
   filters: domainKeywordsFiltersSchema.default({}),
   search: z.string().optional(),
+  /** Skip the cache and pay for a live fetch. Set only by the Refresh button. */
+  refresh: z.boolean().optional(),
 });
 
 const domainPagesSortModes = ["traffic", "keywords"] as const;
@@ -143,6 +147,8 @@ export const domainPagesPageRequestSchema = z.object({
   sortOrder: z.enum(domainSortOrders).default("desc"),
   filters: domainKeywordsFiltersSchema.default({}),
   search: z.string().optional(),
+  /** Skip the cache and pay for a live fetch. Set only by the Refresh button. */
+  refresh: z.boolean().optional(),
 });
 
 export const optionalSearchNumberParam = z.coerce

@@ -15,6 +15,7 @@ export { PageFrame, PageHead, usePageShortcuts } from "./PageFrame";
 export { Panel, PanelHead, SectionMessage, StartSteps } from "./Panel";
 export { RangeFilter, rangeText } from "./RangeFilter";
 export { SelectionDock } from "./SelectionDock";
+export { formatSavedDate, StaleNotice } from "./StaleNotice";
 export {
   competitionLabel,
   Difficulty,

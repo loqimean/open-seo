@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { isRefreshing } from "@/client/lib/cache-refresh";
 import { getErrorCode } from "@/client/lib/error-messages";
 import { getDomainOverview } from "@/serverFunctions/domain";
 import type { ResearchScope } from "@/shared/researchScope";
@@ -13,15 +14,16 @@ type Input = {
 export function useDomainOverviewQuery(input: Input) {
   const trimmedDomain = input.domain.trim();
 
+  const queryKey = [
+    "domain-overview",
+    input.projectId,
+    trimmedDomain,
+    input.scope,
+    input.locationCode,
+  ];
   return useQuery({
     enabled: trimmedDomain !== "",
-    queryKey: [
-      "domain-overview",
-      input.projectId,
-      trimmedDomain,
-      input.scope,
-      input.locationCode,
-    ],
+    queryKey,
     queryFn: () =>
       getDomainOverview({
         data: {
@@ -29,6 +31,7 @@ export function useDomainOverviewQuery(input: Input) {
           domain: trimmedDomain,
           scope: input.scope,
           locationCode: input.locationCode,
+          refresh: isRefreshing(queryKey) || undefined,
         },
       }),
     staleTime: 5 * 60_000,

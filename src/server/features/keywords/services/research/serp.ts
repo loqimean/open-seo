@@ -4,7 +4,8 @@ import {
   type SerpLiveItem,
 } from "@/server/lib/dataforseo";
 import { AppError } from "@/server/lib/errors";
-import { buildCacheKey, getCached, setCached } from "@/server/lib/r2-cache";
+import { buildCacheKey, getCached } from "@/server/lib/r2-cache";
+import { SavedSearchService } from "@/server/features/saved-searches/services/SavedSearchService";
 import type { SerpResultItem } from "@/types/keywords";
 import { z } from "zod";
 import type { BillingCustomerContext } from "@/server/billing/subscription";
@@ -153,7 +154,20 @@ async function getSerpLiveAnalysis(
   // waitUntil, not void: workerd cancels unregistered pending I/O once the
   // response is sent, so a fire-and-forget put never persists the cache.
   waitUntil(
-    setCached(cacheKey, result, SERP_CACHE_TTL_SECONDS).catch((error) => {
+    SavedSearchService.saveSearchResult(
+      cacheKey,
+      result,
+      SERP_CACHE_TTL_SECONDS,
+      {
+        projectId: input.projectId,
+        type: "serp",
+        kind: "serp:analysis",
+        query: keyword,
+        locationCode: input.locationCode,
+        languageCode: input.languageCode,
+        detail: [`Top ${depth}`, input.locationName].filter(Boolean).join(", "),
+      },
+    ).catch((error) => {
       console.error("keywords.serp.cache-write failed:", error);
     }),
   );

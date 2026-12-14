@@ -5,8 +5,6 @@ import type { CreditFeature } from "@/shared/billing-credit-features";
 import {
   createDataforseoClient,
   normalizeBacklinksTarget,
-  type BacklinksHistoryItem,
-  type BacklinksSummaryItem,
 } from "@/server/lib/dataforseo";
 import type {
   BacklinksLookupInput,
@@ -39,16 +37,23 @@ import {
   countExpressionConditions,
   prependScopeClauses,
 } from "@/server/lib/dataforseo/researchScopeFilters";
+import {
+  buildBacklinksDateRange,
+  buildOverviewResult,
+} from "@/server/features/backlinks/services/backlinksOverviewBuilder";
 import { buildSubfolderOverview } from "@/server/features/backlinks/services/backlinksSubfolderOverview";
 import {
   buildPageResult,
   mapBacklinksRows,
   mapReferringDomainsRows,
   mapTopPagesRows,
-  normalizeHistoryDate,
 } from "@/server/features/backlinks/services/backlinksRowMappers";
 import { assertFilterConditionBudget } from "@/server/lib/dataforseo/filters";
 import { AppError } from "@/server/lib/errors";
+import type { CacheHit } from "@/server/lib/r2-cache";
+import type { CachePolicy } from "@/shared/cache-policy";
+import type { SearchDescriptor } from "@/server/features/saved-searches/services/SavedSearchService";
+import type { WithStale } from "@/types/schemas/saved-searches";
 
 // The page-request schemas carry projectId for the web middleware; the
 // service layer is organization-scoped and never reads it.
@@ -69,30 +74,76 @@ const backlinksOverviewCacheSchema = z.object({
   overview: backlinksOverviewSchema,
 });
 
-export type BacklinksCache = {
-  get(key: string): Promise<unknown>;
-  set(key: string, data: unknown, ttlSeconds: number): Promise<void>;
+/** Where one result lives: the cache, its key, and how stale reads behave. */
+export type BacklinksCacheSlot = {
+  cache: BacklinksCache;
+  key: string;
+  policy?: CachePolicy;
 };
 
-type BacklinksDateRange = {
-  dateFrom: string;
-  dateTo: string;
+export type BacklinksCache = {
+  get(key: string, policy: CachePolicy): Promise<CacheHit | null>;
+  set(
+    key: string,
+    data: unknown,
+    ttlSeconds: number,
+    search: SearchDescriptor,
+  ): Promise<void>;
 };
+
+type BacklinksSearchKind = Extract<
+  SearchDescriptor["kind"],
+  `backlinks:${string}`
+>;
+
+/** The saved-search record for one backlinks result. */
+function describeSearch(
+  kind: BacklinksSearchKind,
+  target: ReturnType<typeof normalizeBacklinksTarget>,
+  billingCustomer: BillingCustomerContext,
+  detail?: string,
+): SearchDescriptor {
+  return {
+    projectId: billingCustomer.projectId,
+    type: "backlinks",
+    kind,
+    query: target.displayTarget,
+    scope: target.scope,
+    detail,
+  };
+}
+
+function describePage(input: {
+  page: number;
+  sortField: string;
+  sortOrder: string;
+}): string {
+  return `Page ${input.page}, by ${input.sortField} ${input.sortOrder}`;
+}
+
+/** Marks a hit that is past its TTL; a fresh one comes back untouched. */
+function withStale<T extends object>(
+  data: T,
+  hit: CacheHit | null,
+  fetchedAt: string,
+): WithStale<T> {
+  return hit?.stale ? { ...data, stale: { fetchedAt } } : data;
+}
 
 export async function profileBacklinksOverview(
-  cache: BacklinksCache,
-  cacheKey: string,
+  slot: BacklinksCacheSlot,
   input: BacklinksLookupInput,
   billingCustomer: BillingCustomerContext,
   creditFeature?: CreditFeature,
-): Promise<{ overview: BacklinksOverviewResult }> {
-  const cached = backlinksOverviewCacheSchema.safeParse(
-    await cache.get(cacheKey),
-  );
+): Promise<WithStale<{ overview: BacklinksOverviewResult }>> {
+  const hit = await slot.cache.get(slot.key, slot.policy ?? "fresh");
+  const cached = backlinksOverviewCacheSchema.safeParse(hit?.data);
   if (cached.success) {
-    return {
-      overview: cached.data.overview,
-    };
+    return withStale(
+      { overview: cached.data.overview },
+      hit,
+      cached.data.overview.fetchedAt,
+    );
   }
 
   const dataforseo = createDataforseoClient(billingCustomer);
@@ -101,6 +152,11 @@ export async function profileBacklinksOverview(
   const normalizedTarget = normalizeBacklinksTarget(input.target, {
     scope: input.scope,
   });
+  const search = describeSearch(
+    "backlinks:overview",
+    normalizedTarget,
+    billingCustomer,
+  );
 
   if (normalizedTarget.scope === "subfolder") {
     const overview = await buildSubfolderOverview(
@@ -110,10 +166,10 @@ export async function profileBacklinksOverview(
       creditFeature,
     );
     await cacheValue(
-      cache,
-      cacheKey,
+      slot,
       { overview },
       BACKLINKS_OVERVIEW_TTL_SECONDS,
+      search,
     );
     return { overview };
   }
@@ -158,28 +214,21 @@ export async function profileBacklinksOverview(
     summary,
     history,
   });
-  await cacheValue(
-    cache,
-    cacheKey,
-    { overview },
-    BACKLINKS_OVERVIEW_TTL_SECONDS,
-  );
+  await cacheValue(slot, { overview }, BACKLINKS_OVERVIEW_TTL_SECONDS, search);
 
   return { overview };
 }
 
 export async function profileBacklinksRowsPage(
-  cache: BacklinksCache,
-  cacheKey: string,
+  slot: BacklinksCacheSlot,
   input: BacklinksRowsPageServiceInput,
   billingCustomer: BillingCustomerContext,
   spamOptions?: BacklinksSpamFilterOptions,
-): Promise<BacklinksRowsPageResult> {
-  const cached = backlinksRowsPageResultSchema.safeParse(
-    await cache.get(cacheKey),
-  );
+): Promise<WithStale<BacklinksRowsPageResult>> {
+  const hit = await slot.cache.get(slot.key, slot.policy ?? "fresh");
+  const cached = backlinksRowsPageResultSchema.safeParse(hit?.data);
   if (cached.success) {
-    return cached.data;
+    return withStale(cached.data, hit, cached.data.fetchedAt);
   }
 
   const dataforseo = createDataforseoClient(billingCustomer);
@@ -212,23 +261,31 @@ export async function profileBacklinksRowsPage(
     rows: mapBacklinksRows(response.items),
     totalCount: response.totalCount,
   });
-  await cacheValue(cache, cacheKey, result, BACKLINKS_TAB_TTL_SECONDS);
+  await cacheValue(
+    slot,
+    result,
+    BACKLINKS_TAB_TTL_SECONDS,
+    describeSearch(
+      "backlinks:rows-page",
+      target,
+      billingCustomer,
+      describePage(input),
+    ),
+  );
 
   return result;
 }
 
 export async function profileReferringDomainsPage(
-  cache: BacklinksCache,
-  cacheKey: string,
+  slot: BacklinksCacheSlot,
   input: ReferringDomainsPageServiceInput,
   billingCustomer: BillingCustomerContext,
   spamOptions?: BacklinksSpamFilterOptions,
-): Promise<ReferringDomainsPageResult> {
-  const cached = referringDomainsPageResultSchema.safeParse(
-    await cache.get(cacheKey),
-  );
+): Promise<WithStale<ReferringDomainsPageResult>> {
+  const hit = await slot.cache.get(slot.key, slot.policy ?? "fresh");
+  const cached = referringDomainsPageResultSchema.safeParse(hit?.data);
   if (cached.success) {
-    return cached.data;
+    return withStale(cached.data, hit, cached.data.fetchedAt);
   }
 
   const dataforseo = createDataforseoClient(billingCustomer);
@@ -260,20 +317,30 @@ export async function profileReferringDomainsPage(
     rows: mapReferringDomainsRows(response.items),
     totalCount: response.totalCount,
   });
-  await cacheValue(cache, cacheKey, result, BACKLINKS_TAB_TTL_SECONDS);
+  await cacheValue(
+    slot,
+    result,
+    BACKLINKS_TAB_TTL_SECONDS,
+    describeSearch(
+      "backlinks:referring-domains-page",
+      target,
+      billingCustomer,
+      describePage(input),
+    ),
+  );
 
   return result;
 }
 
 export async function profileTopPagesPage(
-  cache: BacklinksCache,
-  cacheKey: string,
+  slot: BacklinksCacheSlot,
   input: TopPagesPageServiceInput,
   billingCustomer: BillingCustomerContext,
-): Promise<TopPagesPageResult> {
-  const cached = topPagesPageResultSchema.safeParse(await cache.get(cacheKey));
+): Promise<WithStale<TopPagesPageResult>> {
+  const hit = await slot.cache.get(slot.key, slot.policy ?? "fresh");
+  const cached = topPagesPageResultSchema.safeParse(hit?.data);
   if (cached.success) {
-    return cached.data;
+    return withStale(cached.data, hit, cached.data.fetchedAt);
   }
 
   const dataforseo = createDataforseoClient(billingCustomer);
@@ -300,118 +367,30 @@ export async function profileTopPagesPage(
     rows: mapTopPagesRows(response.items),
     totalCount: response.totalCount,
   });
-  await cacheValue(cache, cacheKey, result, BACKLINKS_TAB_TTL_SECONDS);
+  await cacheValue(
+    slot,
+    result,
+    BACKLINKS_TAB_TTL_SECONDS,
+    describeSearch(
+      "backlinks:top-pages-page",
+      target,
+      billingCustomer,
+      describePage(input),
+    ),
+  );
 
   return result;
 }
 
-function buildBacklinksDateRange(now: Date): BacklinksDateRange {
-  const todayUtc = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
-  );
-  const dateToUtc = new Date(todayUtc);
-  dateToUtc.setUTCDate(dateToUtc.getUTCDate() - 1);
-
-  const dateFromUtc = new Date(dateToUtc);
-  dateFromUtc.setUTCFullYear(dateFromUtc.getUTCFullYear() - 1);
-
-  return {
-    dateFrom: dateFromUtc.toISOString().slice(0, 10),
-    dateTo: dateToUtc.toISOString().slice(0, 10),
-  };
-}
-
-function buildOverviewResult(args: {
-  normalizedTarget: ReturnType<typeof normalizeBacklinksTarget>;
-  now: Date;
-  summary: BacklinksSummaryItem;
-  history: BacklinksHistoryItem[];
-}): BacklinksOverviewResult {
-  const historyRows = args.history
-    .map((item) => ({
-      date: normalizeHistoryDate(item.date),
-      backlinks: item.backlinks ?? null,
-      referringDomains: item.referring_domains ?? null,
-      rank: item.rank ?? null,
-      newBacklinks: item.new_backlinks ?? null,
-      lostBacklinks: item.lost_backlinks ?? null,
-      newReferringDomains:
-        item.new_referring_domains ?? item.new_reffering_domains ?? null,
-      lostReferringDomains:
-        item.lost_referring_domains ?? item.lost_reffering_domains ?? null,
-    }))
-    .filter(
-      (
-        item,
-      ): item is typeof item & {
-        date: string;
-      } => item.date !== null,
-    );
-
-  return {
-    target: args.normalizedTarget.apiTarget,
-    displayTarget: args.normalizedTarget.displayTarget,
-    scope: args.normalizedTarget.scope,
-    summary: {
-      rank: args.summary.rank ?? null,
-      backlinks: args.summary.backlinks ?? null,
-      referringPages: args.summary.referring_pages ?? null,
-      referringDomains: args.summary.referring_domains ?? null,
-      brokenBacklinks: args.summary.broken_backlinks ?? null,
-      brokenPages: args.summary.broken_pages ?? null,
-      backlinksSpamScore: args.summary.backlinks_spam_score ?? null,
-      targetSpamScore: args.summary.info?.target_spam_score ?? null,
-      newBacklinks: args.summary.new_backlinks ?? null,
-      lostBacklinks: args.summary.lost_backlinks ?? null,
-      newReferringDomains:
-        args.summary.new_referring_domains ??
-        args.summary.new_reffering_domains ??
-        null,
-      lostReferringDomains:
-        args.summary.lost_referring_domains ??
-        args.summary.lost_reffering_domains ??
-        null,
-    },
-    trends: [
-      ...historyRows.map((item) => ({
-        date: item.date,
-        backlinks: item.backlinks,
-        referringDomains: item.referringDomains,
-        rank: item.rank,
-      })),
-      // History has one snapshot per finished month, so the chart would stop
-      // at last month's end. The summary is current; plot it as today's point.
-      // History is always subdomain-inclusive, so a summary that excludes
-      // subdomains would not line up with it.
-      ...(historyRows.length > 0 && args.normalizedTarget.includeSubdomains
-        ? [
-            {
-              date: args.now.toISOString().slice(0, 10),
-              backlinks: args.summary.backlinks ?? null,
-              referringDomains: args.summary.referring_domains ?? null,
-              rank: args.summary.rank ?? null,
-            },
-          ]
-        : []),
-    ],
-    newLostTrends: historyRows.map((item) => ({
-      date: item.date,
-      newBacklinks: item.newBacklinks,
-      lostBacklinks: item.lostBacklinks,
-      newReferringDomains: item.newReferringDomains,
-      lostReferringDomains: item.lostReferringDomains,
-    })),
-    fetchedAt: args.now.toISOString(),
-  };
-}
-
 async function cacheValue(
-  cache: BacklinksCache,
-  key: string,
+  slot: BacklinksCacheSlot,
   data: unknown,
   ttlSeconds: number,
+  search: SearchDescriptor,
 ) {
-  await cache.set(key, data, ttlSeconds).catch((error: unknown) => {
-    console.error("backlinks.cache-write failed:", error);
-  });
+  await slot.cache
+    .set(slot.key, data, ttlSeconds, search)
+    .catch((error: unknown) => {
+      console.error("backlinks.cache-write failed:", error);
+    });
 }

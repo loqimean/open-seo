@@ -1,12 +1,9 @@
 import { AppError } from "@/server/lib/errors";
 import type { BillingCustomerContext } from "@/server/billing/subscription";
 import type { CreditFeature } from "@/shared/billing-credit-features";
-import {
-  CACHE_TTL,
-  buildCacheKey,
-  getCached,
-  setCached,
-} from "@/server/lib/r2-cache";
+import { CACHE_TTL, buildCacheKey, readCache } from "@/server/lib/r2-cache";
+import { SavedSearchService } from "@/server/features/saved-searches/services/SavedSearchService";
+import type { WithStale } from "@/types/schemas/saved-searches";
 import { KeywordResearchRepository } from "@/server/features/keywords/repositories/KeywordResearchRepository";
 import type { KeywordResearchRow } from "@/types/keywords";
 import type { ResolvedResearchKeywordsInput } from "@/types/schemas/keywords";
@@ -303,7 +300,7 @@ export async function research(
   input: ResolvedResearchKeywordsInput,
   billingCustomer: BillingCustomerContext,
   creditFeature?: CreditFeature,
-): Promise<ResearchResult> {
+): Promise<WithStale<ResearchResult>> {
   const uniqueKeywords = [
     ...new Set(input.keywords.map(normalizeKeyword)),
   ].filter((keyword) => keyword.length > 0);
@@ -338,14 +335,16 @@ export async function research(
     billingCustomer,
   );
 
-  const cachedRaw = await getCached(cacheKey);
-  const cachedResult = cachedResultSchema.safeParse(cachedRaw);
+  const hit = await readCache(cacheKey, effectiveInput.cachePolicy);
+  const cachedResult = cachedResultSchema.safeParse(hit?.data);
   const cached: CachedResult | null = cachedResult.success
     ? cachedResult.data
     : null;
 
-  if (cached && cached.rows.length > 0) {
-    return cached;
+  if (hit && cached && cached.rows.length > 0) {
+    return hit.stale && hit.fetchedAt
+      ? { ...cached, stale: { fetchedAt: hit.fetchedAt } }
+      : cached;
   }
 
   const result = effectiveInput.locationName
@@ -385,7 +384,22 @@ export async function research(
             );
 
   // The research is already paid for, so a failed cache write must not fail it.
-  await setCached(cacheKey, result, CACHE_TTL.researchResult).catch((error) => {
+  await SavedSearchService.saveSearchResult(
+    cacheKey,
+    result,
+    CACHE_TTL.researchResult,
+    {
+      projectId: input.projectId,
+      type: "keyword",
+      kind: "kw:research",
+      query: uniqueKeywords.join(", ").slice(0, 200),
+      locationCode: input.locationCode,
+      languageCode: input.languageCode,
+      detail: [`${input.resultLimit} results`, effectiveInput.locationName]
+        .filter(Boolean)
+        .join(", "),
+    },
+  ).catch((error) => {
     console.error("keywords.research.cache-write failed:", error);
   });
   // Keyword metrics are stored per country, so local rows are not persisted.
