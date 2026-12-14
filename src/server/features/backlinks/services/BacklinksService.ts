@@ -53,12 +53,10 @@ function createBacklinksService(cache: BacklinksCache = defaultCache) {
       });
 
       return profileBacklinksOverview(
-        cache,
-        cacheKey,
+        { cache, key: cacheKey, policy: cachePolicy },
         input,
         billingCustomer,
         creditFeature,
-        cachePolicy,
       );
     },
     async profileBacklinksPage(
@@ -75,12 +73,10 @@ function createBacklinksService(cache: BacklinksCache = defaultCache) {
       );
 
       return profileBacklinksRowsPage(
-        cache,
-        cacheKey,
+        { cache, key: cacheKey, policy: cachePolicy },
         input,
         billingCustomer,
         options,
-        cachePolicy,
       );
     },
     async profileReferringDomainsPage(
@@ -97,12 +93,10 @@ function createBacklinksService(cache: BacklinksCache = defaultCache) {
       );
 
       return profileReferringDomainsPage(
-        cache,
-        cacheKey,
+        { cache, key: cacheKey, policy: cachePolicy },
         input,
         billingCustomer,
         options,
-        cachePolicy,
       );
     },
     async profileTopPagesPage(
@@ -117,11 +111,9 @@ function createBacklinksService(cache: BacklinksCache = defaultCache) {
       );
 
       return profileTopPagesPage(
-        cache,
-        cacheKey,
+        { cache, key: cacheKey, policy: cachePolicy },
         input,
         billingCustomer,
-        cachePolicy,
       );
     },
   } as const;

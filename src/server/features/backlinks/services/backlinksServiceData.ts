@@ -5,8 +5,6 @@ import type { CreditFeature } from "@/shared/billing-credit-features";
 import {
   createDataforseoClient,
   normalizeBacklinksTarget,
-  type BacklinksHistoryItem,
-  type BacklinksSummaryItem,
 } from "@/server/lib/dataforseo";
 import type {
   BacklinksLookupInput,
@@ -39,13 +37,16 @@ import {
   countExpressionConditions,
   prependScopeClauses,
 } from "@/server/lib/dataforseo/researchScopeFilters";
+import {
+  buildBacklinksDateRange,
+  buildOverviewResult,
+} from "@/server/features/backlinks/services/backlinksOverviewBuilder";
 import { buildSubfolderOverview } from "@/server/features/backlinks/services/backlinksSubfolderOverview";
 import {
   buildPageResult,
   mapBacklinksRows,
   mapReferringDomainsRows,
   mapTopPagesRows,
-  normalizeHistoryDate,
 } from "@/server/features/backlinks/services/backlinksRowMappers";
 import { assertFilterConditionBudget } from "@/server/lib/dataforseo/filters";
 import { AppError } from "@/server/lib/errors";
@@ -72,6 +73,13 @@ const BACKLINKS_TAB_TTL_SECONDS = 6 * 60 * 60;
 const backlinksOverviewCacheSchema = z.object({
   overview: backlinksOverviewSchema,
 });
+
+/** Where one result lives: the cache, its key, and how stale reads behave. */
+export type BacklinksCacheSlot = {
+  cache: BacklinksCache;
+  key: string;
+  policy?: CachePolicy;
+};
 
 export type BacklinksCache = {
   get(key: string, policy: CachePolicy): Promise<CacheHit | null>;
@@ -122,20 +130,13 @@ function withStale<T extends object>(
   return hit?.stale ? { ...data, stale: { fetchedAt } } : data;
 }
 
-type BacklinksDateRange = {
-  dateFrom: string;
-  dateTo: string;
-};
-
 export async function profileBacklinksOverview(
-  cache: BacklinksCache,
-  cacheKey: string,
+  slot: BacklinksCacheSlot,
   input: BacklinksLookupInput,
   billingCustomer: BillingCustomerContext,
   creditFeature?: CreditFeature,
-  cachePolicy: CachePolicy = "fresh",
 ): Promise<WithStale<{ overview: BacklinksOverviewResult }>> {
-  const hit = await cache.get(cacheKey, cachePolicy);
+  const hit = await slot.cache.get(slot.key, slot.policy ?? "fresh");
   const cached = backlinksOverviewCacheSchema.safeParse(hit?.data);
   if (cached.success) {
     return withStale(
@@ -165,8 +166,7 @@ export async function profileBacklinksOverview(
       creditFeature,
     );
     await cacheValue(
-      cache,
-      cacheKey,
+      slot,
       { overview },
       BACKLINKS_OVERVIEW_TTL_SECONDS,
       search,
@@ -214,26 +214,18 @@ export async function profileBacklinksOverview(
     summary,
     history,
   });
-  await cacheValue(
-    cache,
-    cacheKey,
-    { overview },
-    BACKLINKS_OVERVIEW_TTL_SECONDS,
-    search,
-  );
+  await cacheValue(slot, { overview }, BACKLINKS_OVERVIEW_TTL_SECONDS, search);
 
   return { overview };
 }
 
 export async function profileBacklinksRowsPage(
-  cache: BacklinksCache,
-  cacheKey: string,
+  slot: BacklinksCacheSlot,
   input: BacklinksRowsPageServiceInput,
   billingCustomer: BillingCustomerContext,
   spamOptions?: BacklinksSpamFilterOptions,
-  cachePolicy: CachePolicy = "fresh",
 ): Promise<WithStale<BacklinksRowsPageResult>> {
-  const hit = await cache.get(cacheKey, cachePolicy);
+  const hit = await slot.cache.get(slot.key, slot.policy ?? "fresh");
   const cached = backlinksRowsPageResultSchema.safeParse(hit?.data);
   if (cached.success) {
     return withStale(cached.data, hit, cached.data.fetchedAt);
@@ -270,8 +262,7 @@ export async function profileBacklinksRowsPage(
     totalCount: response.totalCount,
   });
   await cacheValue(
-    cache,
-    cacheKey,
+    slot,
     result,
     BACKLINKS_TAB_TTL_SECONDS,
     describeSearch(
@@ -286,14 +277,12 @@ export async function profileBacklinksRowsPage(
 }
 
 export async function profileReferringDomainsPage(
-  cache: BacklinksCache,
-  cacheKey: string,
+  slot: BacklinksCacheSlot,
   input: ReferringDomainsPageServiceInput,
   billingCustomer: BillingCustomerContext,
   spamOptions?: BacklinksSpamFilterOptions,
-  cachePolicy: CachePolicy = "fresh",
 ): Promise<WithStale<ReferringDomainsPageResult>> {
-  const hit = await cache.get(cacheKey, cachePolicy);
+  const hit = await slot.cache.get(slot.key, slot.policy ?? "fresh");
   const cached = referringDomainsPageResultSchema.safeParse(hit?.data);
   if (cached.success) {
     return withStale(cached.data, hit, cached.data.fetchedAt);
@@ -329,8 +318,7 @@ export async function profileReferringDomainsPage(
     totalCount: response.totalCount,
   });
   await cacheValue(
-    cache,
-    cacheKey,
+    slot,
     result,
     BACKLINKS_TAB_TTL_SECONDS,
     describeSearch(
@@ -345,13 +333,11 @@ export async function profileReferringDomainsPage(
 }
 
 export async function profileTopPagesPage(
-  cache: BacklinksCache,
-  cacheKey: string,
+  slot: BacklinksCacheSlot,
   input: TopPagesPageServiceInput,
   billingCustomer: BillingCustomerContext,
-  cachePolicy: CachePolicy = "fresh",
 ): Promise<WithStale<TopPagesPageResult>> {
-  const hit = await cache.get(cacheKey, cachePolicy);
+  const hit = await slot.cache.get(slot.key, slot.policy ?? "fresh");
   const cached = topPagesPageResultSchema.safeParse(hit?.data);
   if (cached.success) {
     return withStale(cached.data, hit, cached.data.fetchedAt);
@@ -382,8 +368,7 @@ export async function profileTopPagesPage(
     totalCount: response.totalCount,
   });
   await cacheValue(
-    cache,
-    cacheKey,
+    slot,
     result,
     BACKLINKS_TAB_TTL_SECONDS,
     describeSearch(
@@ -397,114 +382,15 @@ export async function profileTopPagesPage(
   return result;
 }
 
-function buildBacklinksDateRange(now: Date): BacklinksDateRange {
-  const todayUtc = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
-  );
-  const dateToUtc = new Date(todayUtc);
-  dateToUtc.setUTCDate(dateToUtc.getUTCDate() - 1);
-
-  const dateFromUtc = new Date(dateToUtc);
-  dateFromUtc.setUTCFullYear(dateFromUtc.getUTCFullYear() - 1);
-
-  return {
-    dateFrom: dateFromUtc.toISOString().slice(0, 10),
-    dateTo: dateToUtc.toISOString().slice(0, 10),
-  };
-}
-
-function buildOverviewResult(args: {
-  normalizedTarget: ReturnType<typeof normalizeBacklinksTarget>;
-  now: Date;
-  summary: BacklinksSummaryItem;
-  history: BacklinksHistoryItem[];
-}): BacklinksOverviewResult {
-  const historyRows = args.history
-    .map((item) => ({
-      date: normalizeHistoryDate(item.date),
-      backlinks: item.backlinks ?? null,
-      referringDomains: item.referring_domains ?? null,
-      rank: item.rank ?? null,
-      newBacklinks: item.new_backlinks ?? null,
-      lostBacklinks: item.lost_backlinks ?? null,
-      newReferringDomains:
-        item.new_referring_domains ?? item.new_reffering_domains ?? null,
-      lostReferringDomains:
-        item.lost_referring_domains ?? item.lost_reffering_domains ?? null,
-    }))
-    .filter(
-      (
-        item,
-      ): item is typeof item & {
-        date: string;
-      } => item.date !== null,
-    );
-
-  return {
-    target: args.normalizedTarget.apiTarget,
-    displayTarget: args.normalizedTarget.displayTarget,
-    scope: args.normalizedTarget.scope,
-    summary: {
-      rank: args.summary.rank ?? null,
-      backlinks: args.summary.backlinks ?? null,
-      referringPages: args.summary.referring_pages ?? null,
-      referringDomains: args.summary.referring_domains ?? null,
-      brokenBacklinks: args.summary.broken_backlinks ?? null,
-      brokenPages: args.summary.broken_pages ?? null,
-      backlinksSpamScore: args.summary.backlinks_spam_score ?? null,
-      targetSpamScore: args.summary.info?.target_spam_score ?? null,
-      newBacklinks: args.summary.new_backlinks ?? null,
-      lostBacklinks: args.summary.lost_backlinks ?? null,
-      newReferringDomains:
-        args.summary.new_referring_domains ??
-        args.summary.new_reffering_domains ??
-        null,
-      lostReferringDomains:
-        args.summary.lost_referring_domains ??
-        args.summary.lost_reffering_domains ??
-        null,
-    },
-    trends: [
-      ...historyRows.map((item) => ({
-        date: item.date,
-        backlinks: item.backlinks,
-        referringDomains: item.referringDomains,
-        rank: item.rank,
-      })),
-      // History has one snapshot per finished month, so the chart would stop
-      // at last month's end. The summary is current; plot it as today's point.
-      // History is always subdomain-inclusive, so a summary that excludes
-      // subdomains would not line up with it.
-      ...(historyRows.length > 0 && args.normalizedTarget.includeSubdomains
-        ? [
-            {
-              date: args.now.toISOString().slice(0, 10),
-              backlinks: args.summary.backlinks ?? null,
-              referringDomains: args.summary.referring_domains ?? null,
-              rank: args.summary.rank ?? null,
-            },
-          ]
-        : []),
-    ],
-    newLostTrends: historyRows.map((item) => ({
-      date: item.date,
-      newBacklinks: item.newBacklinks,
-      lostBacklinks: item.lostBacklinks,
-      newReferringDomains: item.newReferringDomains,
-      lostReferringDomains: item.lostReferringDomains,
-    })),
-    fetchedAt: args.now.toISOString(),
-  };
-}
-
 async function cacheValue(
-  cache: BacklinksCache,
-  key: string,
+  slot: BacklinksCacheSlot,
   data: unknown,
   ttlSeconds: number,
   search: SearchDescriptor,
 ) {
-  await cache.set(key, data, ttlSeconds, search).catch((error: unknown) => {
-    console.error("backlinks.cache-write failed:", error);
-  });
+  await slot.cache
+    .set(slot.key, data, ttlSeconds, search)
+    .catch((error: unknown) => {
+      console.error("backlinks.cache-write failed:", error);
+    });
 }
