@@ -10,10 +10,18 @@ import type { SearchTab } from "@/client/features/search-tabs/types";
 import type { BacklinksSearchHistoryItem } from "@/client/hooks/useBacklinksSearchHistory";
 import type { ResearchScope } from "@/shared/researchScope";
 import type { BacklinksOverviewData } from "../backlinksPageTypes";
+import { CacheStaleNotice } from "@/client/features/saved-searches/CacheStaleNotice";
 import { LookupBar } from "./LookupBar";
 import { OverviewPanel } from "./OverviewPanel";
 import { StartPanels } from "./StartPanels";
 import { LoadingPanels, LookupError } from "./States";
+
+const STALE_QUERIES = [
+  "backlinksOverview",
+  "backlinksRows",
+  "backlinksReferringDomains",
+  "backlinksTopPages",
+] as const;
 
 type Lookup = { target: string; scope: ResearchScope };
 
@@ -138,6 +146,7 @@ export function BacklinksLayout({
           />
         ) : (
           <>
+            <CacheStaleNotice projectId={projectId} queries={STALE_QUERIES} />
             <OverviewPanel
               data={overview.data}
               onLookUpSite={(site, scope) => onSearch({ target: site, scope })}

@@ -49,6 +49,10 @@ import {
 } from "@/server/features/backlinks/services/backlinksRowMappers";
 import { assertFilterConditionBudget } from "@/server/lib/dataforseo/filters";
 import { AppError } from "@/server/lib/errors";
+import type { CacheHit } from "@/server/lib/r2-cache";
+import type { CachePolicy } from "@/shared/cache-policy";
+import type { SearchDescriptor } from "@/server/features/saved-searches/services/SavedSearchService";
+import type { WithStale } from "@/types/schemas/saved-searches";
 
 // The page-request schemas carry projectId for the web middleware; the
 // service layer is organization-scoped and never reads it.
@@ -70,9 +74,53 @@ const backlinksOverviewCacheSchema = z.object({
 });
 
 export type BacklinksCache = {
-  get(key: string): Promise<unknown>;
-  set(key: string, data: unknown, ttlSeconds: number): Promise<void>;
+  get(key: string, policy: CachePolicy): Promise<CacheHit | null>;
+  set(
+    key: string,
+    data: unknown,
+    ttlSeconds: number,
+    search: SearchDescriptor,
+  ): Promise<void>;
 };
+
+type BacklinksSearchKind = Extract<
+  SearchDescriptor["kind"],
+  `backlinks:${string}`
+>;
+
+/** The saved-search record for one backlinks result. */
+function describeSearch(
+  kind: BacklinksSearchKind,
+  target: ReturnType<typeof normalizeBacklinksTarget>,
+  billingCustomer: BillingCustomerContext,
+  detail?: string,
+): SearchDescriptor {
+  return {
+    projectId: billingCustomer.projectId,
+    type: "backlinks",
+    kind,
+    query: target.displayTarget,
+    scope: target.scope,
+    detail,
+  };
+}
+
+function describePage(input: {
+  page: number;
+  sortField: string;
+  sortOrder: string;
+}): string {
+  return `Page ${input.page}, by ${input.sortField} ${input.sortOrder}`;
+}
+
+/** Marks a hit that is past its TTL; a fresh one comes back untouched. */
+function withStale<T extends object>(
+  data: T,
+  hit: CacheHit | null,
+  fetchedAt: string,
+): WithStale<T> {
+  return hit?.stale ? { ...data, stale: { fetchedAt } } : data;
+}
 
 type BacklinksDateRange = {
   dateFrom: string;
@@ -85,14 +133,16 @@ export async function profileBacklinksOverview(
   input: BacklinksLookupInput,
   billingCustomer: BillingCustomerContext,
   creditFeature?: CreditFeature,
-): Promise<{ overview: BacklinksOverviewResult }> {
-  const cached = backlinksOverviewCacheSchema.safeParse(
-    await cache.get(cacheKey),
-  );
+  cachePolicy: CachePolicy = "fresh",
+): Promise<WithStale<{ overview: BacklinksOverviewResult }>> {
+  const hit = await cache.get(cacheKey, cachePolicy);
+  const cached = backlinksOverviewCacheSchema.safeParse(hit?.data);
   if (cached.success) {
-    return {
-      overview: cached.data.overview,
-    };
+    return withStale(
+      { overview: cached.data.overview },
+      hit,
+      cached.data.overview.fetchedAt,
+    );
   }
 
   const dataforseo = createDataforseoClient(billingCustomer);
@@ -101,6 +151,11 @@ export async function profileBacklinksOverview(
   const normalizedTarget = normalizeBacklinksTarget(input.target, {
     scope: input.scope,
   });
+  const search = describeSearch(
+    "backlinks:overview",
+    normalizedTarget,
+    billingCustomer,
+  );
 
   if (normalizedTarget.scope === "subfolder") {
     const overview = await buildSubfolderOverview(
@@ -114,6 +169,7 @@ export async function profileBacklinksOverview(
       cacheKey,
       { overview },
       BACKLINKS_OVERVIEW_TTL_SECONDS,
+      search,
     );
     return { overview };
   }
@@ -163,6 +219,7 @@ export async function profileBacklinksOverview(
     cacheKey,
     { overview },
     BACKLINKS_OVERVIEW_TTL_SECONDS,
+    search,
   );
 
   return { overview };
@@ -174,12 +231,12 @@ export async function profileBacklinksRowsPage(
   input: BacklinksRowsPageServiceInput,
   billingCustomer: BillingCustomerContext,
   spamOptions?: BacklinksSpamFilterOptions,
-): Promise<BacklinksRowsPageResult> {
-  const cached = backlinksRowsPageResultSchema.safeParse(
-    await cache.get(cacheKey),
-  );
+  cachePolicy: CachePolicy = "fresh",
+): Promise<WithStale<BacklinksRowsPageResult>> {
+  const hit = await cache.get(cacheKey, cachePolicy);
+  const cached = backlinksRowsPageResultSchema.safeParse(hit?.data);
   if (cached.success) {
-    return cached.data;
+    return withStale(cached.data, hit, cached.data.fetchedAt);
   }
 
   const dataforseo = createDataforseoClient(billingCustomer);
@@ -212,7 +269,18 @@ export async function profileBacklinksRowsPage(
     rows: mapBacklinksRows(response.items),
     totalCount: response.totalCount,
   });
-  await cacheValue(cache, cacheKey, result, BACKLINKS_TAB_TTL_SECONDS);
+  await cacheValue(
+    cache,
+    cacheKey,
+    result,
+    BACKLINKS_TAB_TTL_SECONDS,
+    describeSearch(
+      "backlinks:rows-page",
+      target,
+      billingCustomer,
+      describePage(input),
+    ),
+  );
 
   return result;
 }
@@ -223,12 +291,12 @@ export async function profileReferringDomainsPage(
   input: ReferringDomainsPageServiceInput,
   billingCustomer: BillingCustomerContext,
   spamOptions?: BacklinksSpamFilterOptions,
-): Promise<ReferringDomainsPageResult> {
-  const cached = referringDomainsPageResultSchema.safeParse(
-    await cache.get(cacheKey),
-  );
+  cachePolicy: CachePolicy = "fresh",
+): Promise<WithStale<ReferringDomainsPageResult>> {
+  const hit = await cache.get(cacheKey, cachePolicy);
+  const cached = referringDomainsPageResultSchema.safeParse(hit?.data);
   if (cached.success) {
-    return cached.data;
+    return withStale(cached.data, hit, cached.data.fetchedAt);
   }
 
   const dataforseo = createDataforseoClient(billingCustomer);
@@ -260,7 +328,18 @@ export async function profileReferringDomainsPage(
     rows: mapReferringDomainsRows(response.items),
     totalCount: response.totalCount,
   });
-  await cacheValue(cache, cacheKey, result, BACKLINKS_TAB_TTL_SECONDS);
+  await cacheValue(
+    cache,
+    cacheKey,
+    result,
+    BACKLINKS_TAB_TTL_SECONDS,
+    describeSearch(
+      "backlinks:referring-domains-page",
+      target,
+      billingCustomer,
+      describePage(input),
+    ),
+  );
 
   return result;
 }
@@ -270,10 +349,12 @@ export async function profileTopPagesPage(
   cacheKey: string,
   input: TopPagesPageServiceInput,
   billingCustomer: BillingCustomerContext,
-): Promise<TopPagesPageResult> {
-  const cached = topPagesPageResultSchema.safeParse(await cache.get(cacheKey));
+  cachePolicy: CachePolicy = "fresh",
+): Promise<WithStale<TopPagesPageResult>> {
+  const hit = await cache.get(cacheKey, cachePolicy);
+  const cached = topPagesPageResultSchema.safeParse(hit?.data);
   if (cached.success) {
-    return cached.data;
+    return withStale(cached.data, hit, cached.data.fetchedAt);
   }
 
   const dataforseo = createDataforseoClient(billingCustomer);
@@ -300,7 +381,18 @@ export async function profileTopPagesPage(
     rows: mapTopPagesRows(response.items),
     totalCount: response.totalCount,
   });
-  await cacheValue(cache, cacheKey, result, BACKLINKS_TAB_TTL_SECONDS);
+  await cacheValue(
+    cache,
+    cacheKey,
+    result,
+    BACKLINKS_TAB_TTL_SECONDS,
+    describeSearch(
+      "backlinks:top-pages-page",
+      target,
+      billingCustomer,
+      describePage(input),
+    ),
+  );
 
   return result;
 }
@@ -410,8 +502,9 @@ async function cacheValue(
   key: string,
   data: unknown,
   ttlSeconds: number,
+  search: SearchDescriptor,
 ) {
-  await cache.set(key, data, ttlSeconds).catch((error: unknown) => {
+  await cache.set(key, data, ttlSeconds, search).catch((error: unknown) => {
     console.error("backlinks.cache-write failed:", error);
   });
 }

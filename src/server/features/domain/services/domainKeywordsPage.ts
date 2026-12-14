@@ -2,7 +2,11 @@ import { waitUntil } from "cloudflare:workers";
 import { z } from "zod";
 import type { BillingCustomerContext } from "@/server/billing/subscription";
 import { createDataforseoClient } from "@/server/lib/dataforseo";
-import { buildCacheKey, getCached, setCached } from "@/server/lib/r2-cache";
+import { buildCacheKey, readCache } from "@/server/lib/r2-cache";
+import { describeDomainPage } from "@/server/features/saved-searches/services/searchDetail";
+import type { CachePolicy } from "@/shared/cache-policy";
+import { SavedSearchService } from "@/server/features/saved-searches/services/SavedSearchService";
+import type { WithStale } from "@/types/schemas/saved-searches";
 import { parseResearchTargetOrThrow } from "@/server/lib/domainUtils";
 import { buildRankedKeywordsScopeFilter } from "@/server/lib/dataforseo/researchScopeFilters";
 import type { ResearchScope } from "@/shared/researchScope";
@@ -54,9 +58,11 @@ export async function getKeywordsPage(
     sortOrder: DomainKeywordsSortOrder;
     filters: DomainKeywordsFilters;
     search?: string;
+    /** `stale-ok` serves an expired copy (marked `stale`) instead of paying again. */
+    cachePolicy?: CachePolicy;
   },
   billingCustomer: BillingCustomerContext,
-): Promise<DomainKeywordsPageResult> {
+): Promise<WithStale<DomainKeywordsPageResult>> {
   const target = parseResearchTargetOrThrow(input.domain, input.scope);
   const scopeFilter = buildRankedKeywordsScopeFilter(target);
   const offset = (input.page - 1) * input.pageSize;
@@ -79,10 +85,12 @@ export async function getKeywordsPage(
     search: input.search,
   });
 
-  const cachedRaw = await getCached(cacheKey);
-  const cached = domainKeywordsPageResultSchema.safeParse(cachedRaw);
-  if (cached.success) {
-    return cached.data;
+  const hit = await readCache(cacheKey, input.cachePolicy);
+  const cached = domainKeywordsPageResultSchema.safeParse(hit?.data);
+  if (hit && cached.success) {
+    return hit.stale
+      ? { ...cached.data, stale: { fetchedAt: cached.data.fetchedAt } }
+      : cached.data;
   }
 
   const dataforseo = createDataforseoClient(billingCustomer);
@@ -125,11 +133,23 @@ export async function getKeywordsPage(
   // waitUntil, not void: workerd cancels unregistered pending I/O once the
   // response is sent, so a fire-and-forget put never persists the cache.
   waitUntil(
-    setCached(cacheKey, result, DOMAIN_KEYWORDS_PAGE_TTL_SECONDS).catch(
-      (error) => {
-        console.error("domain.keywords-page.cache-write failed:", error);
+    SavedSearchService.saveSearchResult(
+      cacheKey,
+      result,
+      DOMAIN_KEYWORDS_PAGE_TTL_SECONDS,
+      {
+        projectId: input.projectId,
+        type: "domain",
+        kind: "domain:keywords-page",
+        query: target.hostname,
+        scope: target.scope,
+        locationCode: input.locationCode,
+        languageCode: input.languageCode,
+        detail: describeDomainPage(input),
       },
-    ),
+    ).catch((error) => {
+      console.error("domain.keywords-page.cache-write failed:", error);
+    }),
   );
 
   return result;

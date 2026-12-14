@@ -80,6 +80,8 @@ import { Route as AppPProjectIdRankTrackingConfigIdRouteImport } from './routes/
 import { Route as AppPProjectIdReportsIndexRouteImport } from './routes/_app/p/$projectId/reports/index'
 import { Route as AppPProjectIdReportsReportIdRouteImport } from './routes/_app/p/$projectId/reports/$reportId'
 import { Route as AppPProjectIdReportsTemplatesRouteImport } from './routes/_app/p/$projectId/reports/templates'
+import { Route as AppPProjectIdSavedSearchesIndexRouteImport } from './routes/_app/p/$projectId/saved-searches/index'
+import { Route as AppPProjectIdSavedSearchesSearchIdRouteImport } from './routes/_app/p/$projectId/saved-searches/$searchId'
 import { Route as AppPProjectIdSettingsIndexRouteImport } from './routes/_app/p/$projectId/settings/index'
 import { Route as AppPProjectIdSettingsContextRouteImport } from './routes/_app/p/$projectId/settings/context'
 import { Route as AppPProjectIdSettingsIntegrationsRouteImport } from './routes/_app/p/$projectId/settings/integrations'
@@ -458,6 +460,18 @@ const AppPProjectIdReportsTemplatesRoute =
     path: '/reports/templates',
     getParentRoute: () => AppPProjectIdRouteRoute,
   } as any)
+const AppPProjectIdSavedSearchesIndexRoute =
+  AppPProjectIdSavedSearchesIndexRouteImport.update({
+    id: '/saved-searches/',
+    path: '/saved-searches/',
+    getParentRoute: () => AppPProjectIdRouteRoute,
+  } as any)
+const AppPProjectIdSavedSearchesSearchIdRoute =
+  AppPProjectIdSavedSearchesSearchIdRouteImport.update({
+    id: '/saved-searches/$searchId',
+    path: '/saved-searches/$searchId',
+    getParentRoute: () => AppPProjectIdRouteRoute,
+  } as any)
 const AppPProjectIdSettingsIndexRoute =
   AppPProjectIdSettingsIndexRouteImport.update({
     id: '/',
@@ -564,6 +578,7 @@ export interface FileRoutesByFullPath {
   '/p/$projectId/rank-tracking/$configId': typeof AppPProjectIdRankTrackingConfigIdRoute
   '/p/$projectId/reports/$reportId': typeof AppPProjectIdReportsReportIdRoute
   '/p/$projectId/reports/templates': typeof AppPProjectIdReportsTemplatesRoute
+  '/p/$projectId/saved-searches/$searchId': typeof AppPProjectIdSavedSearchesSearchIdRoute
   '/p/$projectId/settings/context': typeof AppPProjectIdSettingsContextRoute
   '/p/$projectId/settings/integrations': typeof AppPProjectIdSettingsIntegrationsRoute
   '/report-map/$grant/$z/$x/$y': typeof ReportMapGrantZXYRoute
@@ -572,6 +587,7 @@ export interface FileRoutesByFullPath {
   '/p/$projectId/local-seo/': typeof AppPProjectIdLocalSeoIndexRoute
   '/p/$projectId/rank-tracking/': typeof AppPProjectIdRankTrackingIndexRoute
   '/p/$projectId/reports/': typeof AppPProjectIdReportsIndexRoute
+  '/p/$projectId/saved-searches/': typeof AppPProjectIdSavedSearchesIndexRoute
   '/p/$projectId/settings/': typeof AppPProjectIdSettingsIndexRoute
   '/p/$projectId/ai-visibility/prompts/$promptId': typeof AppPProjectIdAiVisibilityPromptsPromptIdRoute
   '/p/$projectId/audit/issues/$resultId': typeof AppPProjectIdAuditIssuesResultIdRoute
@@ -635,6 +651,7 @@ export interface FileRoutesByTo {
   '/p/$projectId/rank-tracking/$configId': typeof AppPProjectIdRankTrackingConfigIdRoute
   '/p/$projectId/reports/$reportId': typeof AppPProjectIdReportsReportIdRoute
   '/p/$projectId/reports/templates': typeof AppPProjectIdReportsTemplatesRoute
+  '/p/$projectId/saved-searches/$searchId': typeof AppPProjectIdSavedSearchesSearchIdRoute
   '/p/$projectId/settings/context': typeof AppPProjectIdSettingsContextRoute
   '/p/$projectId/settings/integrations': typeof AppPProjectIdSettingsIntegrationsRoute
   '/report-map/$grant/$z/$x/$y': typeof ReportMapGrantZXYRoute
@@ -643,6 +660,7 @@ export interface FileRoutesByTo {
   '/p/$projectId/local-seo': typeof AppPProjectIdLocalSeoIndexRoute
   '/p/$projectId/rank-tracking': typeof AppPProjectIdRankTrackingIndexRoute
   '/p/$projectId/reports': typeof AppPProjectIdReportsIndexRoute
+  '/p/$projectId/saved-searches': typeof AppPProjectIdSavedSearchesIndexRoute
   '/p/$projectId/settings': typeof AppPProjectIdSettingsIndexRoute
   '/p/$projectId/ai-visibility/prompts/$promptId': typeof AppPProjectIdAiVisibilityPromptsPromptIdRoute
   '/p/$projectId/audit/issues/$resultId': typeof AppPProjectIdAuditIssuesResultIdRoute
@@ -716,6 +734,7 @@ export interface FileRoutesById {
   '/_app/p/$projectId/rank-tracking/$configId': typeof AppPProjectIdRankTrackingConfigIdRoute
   '/_app/p/$projectId/reports/$reportId': typeof AppPProjectIdReportsReportIdRoute
   '/_app/p/$projectId/reports/templates': typeof AppPProjectIdReportsTemplatesRoute
+  '/_app/p/$projectId/saved-searches/$searchId': typeof AppPProjectIdSavedSearchesSearchIdRoute
   '/_app/p/$projectId/settings/context': typeof AppPProjectIdSettingsContextRoute
   '/_app/p/$projectId/settings/integrations': typeof AppPProjectIdSettingsIntegrationsRoute
   '/report-map/$grant/$z/$x/$y': typeof ReportMapGrantZXYRoute
@@ -724,6 +743,7 @@ export interface FileRoutesById {
   '/_app/p/$projectId/local-seo/': typeof AppPProjectIdLocalSeoIndexRoute
   '/_app/p/$projectId/rank-tracking/': typeof AppPProjectIdRankTrackingIndexRoute
   '/_app/p/$projectId/reports/': typeof AppPProjectIdReportsIndexRoute
+  '/_app/p/$projectId/saved-searches/': typeof AppPProjectIdSavedSearchesIndexRoute
   '/_app/p/$projectId/settings/': typeof AppPProjectIdSettingsIndexRoute
   '/_app/p/$projectId/ai-visibility/prompts/$promptId': typeof AppPProjectIdAiVisibilityPromptsPromptIdRoute
   '/_app/p/$projectId/audit/issues/$resultId': typeof AppPProjectIdAuditIssuesResultIdRoute
@@ -795,6 +815,7 @@ export interface FileRouteTypes {
     | '/p/$projectId/rank-tracking/$configId'
     | '/p/$projectId/reports/$reportId'
     | '/p/$projectId/reports/templates'
+    | '/p/$projectId/saved-searches/$searchId'
     | '/p/$projectId/settings/context'
     | '/p/$projectId/settings/integrations'
     | '/report-map/$grant/$z/$x/$y'
@@ -803,6 +824,7 @@ export interface FileRouteTypes {
     | '/p/$projectId/local-seo/'
     | '/p/$projectId/rank-tracking/'
     | '/p/$projectId/reports/'
+    | '/p/$projectId/saved-searches/'
     | '/p/$projectId/settings/'
     | '/p/$projectId/ai-visibility/prompts/$promptId'
     | '/p/$projectId/audit/issues/$resultId'
@@ -866,6 +888,7 @@ export interface FileRouteTypes {
     | '/p/$projectId/rank-tracking/$configId'
     | '/p/$projectId/reports/$reportId'
     | '/p/$projectId/reports/templates'
+    | '/p/$projectId/saved-searches/$searchId'
     | '/p/$projectId/settings/context'
     | '/p/$projectId/settings/integrations'
     | '/report-map/$grant/$z/$x/$y'
@@ -874,6 +897,7 @@ export interface FileRouteTypes {
     | '/p/$projectId/local-seo'
     | '/p/$projectId/rank-tracking'
     | '/p/$projectId/reports'
+    | '/p/$projectId/saved-searches'
     | '/p/$projectId/settings'
     | '/p/$projectId/ai-visibility/prompts/$promptId'
     | '/p/$projectId/audit/issues/$resultId'
@@ -946,6 +970,7 @@ export interface FileRouteTypes {
     | '/_app/p/$projectId/rank-tracking/$configId'
     | '/_app/p/$projectId/reports/$reportId'
     | '/_app/p/$projectId/reports/templates'
+    | '/_app/p/$projectId/saved-searches/$searchId'
     | '/_app/p/$projectId/settings/context'
     | '/_app/p/$projectId/settings/integrations'
     | '/report-map/$grant/$z/$x/$y'
@@ -954,6 +979,7 @@ export interface FileRouteTypes {
     | '/_app/p/$projectId/local-seo/'
     | '/_app/p/$projectId/rank-tracking/'
     | '/_app/p/$projectId/reports/'
+    | '/_app/p/$projectId/saved-searches/'
     | '/_app/p/$projectId/settings/'
     | '/_app/p/$projectId/ai-visibility/prompts/$promptId'
     | '/_app/p/$projectId/audit/issues/$resultId'
@@ -1492,6 +1518,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPProjectIdReportsTemplatesRouteImport
       parentRoute: typeof AppPProjectIdRouteRoute
     }
+    '/_app/p/$projectId/saved-searches/': {
+      id: '/_app/p/$projectId/saved-searches/'
+      path: '/saved-searches'
+      fullPath: '/p/$projectId/saved-searches/'
+      preLoaderRoute: typeof AppPProjectIdSavedSearchesIndexRouteImport
+      parentRoute: typeof AppPProjectIdRouteRoute
+    }
+    '/_app/p/$projectId/saved-searches/$searchId': {
+      id: '/_app/p/$projectId/saved-searches/$searchId'
+      path: '/saved-searches/$searchId'
+      fullPath: '/p/$projectId/saved-searches/$searchId'
+      preLoaderRoute: typeof AppPProjectIdSavedSearchesSearchIdRouteImport
+      parentRoute: typeof AppPProjectIdRouteRoute
+    }
     '/_app/p/$projectId/settings/': {
       id: '/_app/p/$projectId/settings/'
       path: '/'
@@ -1646,8 +1686,10 @@ interface AppPProjectIdRouteRouteChildren {
   AppPProjectIdIndexRoute: typeof AppPProjectIdIndexRoute
   AppPProjectIdReportsReportIdRoute: typeof AppPProjectIdReportsReportIdRoute
   AppPProjectIdReportsTemplatesRoute: typeof AppPProjectIdReportsTemplatesRoute
+  AppPProjectIdSavedSearchesSearchIdRoute: typeof AppPProjectIdSavedSearchesSearchIdRoute
   AppPProjectIdAuditIndexRoute: typeof AppPProjectIdAuditIndexRoute
   AppPProjectIdReportsIndexRoute: typeof AppPProjectIdReportsIndexRoute
+  AppPProjectIdSavedSearchesIndexRoute: typeof AppPProjectIdSavedSearchesIndexRoute
   AppPProjectIdAuditIssuesResultIdRoute: typeof AppPProjectIdAuditIssuesResultIdRoute
 }
 
@@ -1669,8 +1711,11 @@ const AppPProjectIdRouteRouteChildren: AppPProjectIdRouteRouteChildren = {
   AppPProjectIdIndexRoute: AppPProjectIdIndexRoute,
   AppPProjectIdReportsReportIdRoute: AppPProjectIdReportsReportIdRoute,
   AppPProjectIdReportsTemplatesRoute: AppPProjectIdReportsTemplatesRoute,
+  AppPProjectIdSavedSearchesSearchIdRoute:
+    AppPProjectIdSavedSearchesSearchIdRoute,
   AppPProjectIdAuditIndexRoute: AppPProjectIdAuditIndexRoute,
   AppPProjectIdReportsIndexRoute: AppPProjectIdReportsIndexRoute,
+  AppPProjectIdSavedSearchesIndexRoute: AppPProjectIdSavedSearchesIndexRoute,
   AppPProjectIdAuditIssuesResultIdRoute: AppPProjectIdAuditIssuesResultIdRoute,
 }
 

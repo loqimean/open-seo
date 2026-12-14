@@ -1,6 +1,8 @@
 import { env } from "cloudflare:workers";
 import { sortBy } from "remeda";
 import { describeError } from "@/server/lib/errors";
+import { getOptionalEnvValue } from "@/server/lib/runtime-env";
+import type { CachePolicy } from "@/shared/cache-policy";
 
 /**
  * Cache TTL constants in seconds.
@@ -49,6 +51,71 @@ export async function getCached(key: string): Promise<unknown> {
   }
 }
 
+export type CacheHit = {
+  data: unknown;
+  /** Past its soft TTL. Only a `stale-ok` read returns these. */
+  stale: boolean;
+  /** When the entry was written. Null for entries older than the stamp. */
+  fetchedAt: string | null;
+  expiresAt: string | null;
+};
+
+/**
+ * `CACHE_KEEP_EXPIRED=false` turns stale reads off: an expired entry reads as a
+ * miss again, the behaviour before saved searches existed. Anything else (or
+ * unset) keeps expired entries readable. Nothing here ever deletes them.
+ */
+async function keepsExpiredEntries(): Promise<boolean> {
+  return (await getOptionalEnvValue("CACHE_KEEP_EXPIRED"))?.trim() !== "false";
+}
+
+/**
+ * Read an entry even when it is past its soft TTL. Unlike getCached, an R2
+ * failure throws: callers that open a saved result must not show "gone" for
+ * "R2 is down".
+ */
+export async function getCachedWithMeta(key: string): Promise<CacheHit | null> {
+  const obj = await env.R2.get(`${CACHE_PREFIX}${key}`);
+  if (!obj) return null;
+
+  let data: unknown;
+  try {
+    data = JSON.parse(await obj.text());
+  } catch {
+    return null;
+  }
+  const expiresAt = obj.customMetadata?.expiresAt ?? null;
+  return {
+    data,
+    stale: expiresAt != null && Date.parse(expiresAt) < Date.now(),
+    fetchedAt: obj.customMetadata?.fetchedAt ?? obj.uploaded.toISOString(),
+    expiresAt,
+  };
+}
+
+/**
+ * Policy-aware read for the flows a person drives from the UI. Like getCached,
+ * an R2 failure reads as a miss.
+ */
+export async function readCache(
+  key: string,
+  policy: CachePolicy = "fresh",
+): Promise<CacheHit | null> {
+  if (policy === "refresh") return null;
+  if (policy === "fresh" || !(await keepsExpiredEntries())) {
+    const data = await getCached(key);
+    return data == null
+      ? null
+      : { data, stale: false, fetchedAt: null, expiresAt: null };
+  }
+  try {
+    return await getCachedWithMeta(key);
+  } catch (error) {
+    console.error(`r2-cache.read failed (${key}): ${describeError(error)}`);
+    return null;
+  }
+}
+
 /**
  * getCached for entries whose miss would buy paid work again (read receipts)
  * or tell the caller something false (a saved result "expired"): an R2
@@ -82,6 +149,7 @@ export async function setCached<T>(
     httpMetadata: { contentType: "application/json" },
     customMetadata: {
       ...metadata,
+      fetchedAt: new Date().toISOString(),
       expiresAt: new Date(Date.now() + ttlSeconds * 1000).toISOString(),
     },
   });

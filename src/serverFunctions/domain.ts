@@ -9,6 +9,7 @@ import {
 import { DomainService } from "@/server/features/domain/services/DomainService";
 import { recordResearchStep } from "@/server/features/activation/researchActivation";
 import { resolveLabsMarket } from "@/shared/keyword-locations";
+import { uiCachePolicy } from "@/shared/cache-policy";
 
 function shouldUseDomainE2eFixtures() {
   return import.meta.env.VITE_E2E_DOMAIN_FIXTURES === "1";
@@ -22,10 +23,12 @@ export const getDomainOverview = createServerFn({ method: "POST" })
   .middleware(requireProjectContext)
   .validator(domainOverviewSchema)
   .handler(async ({ data, context }) => {
+    const { refresh, ...request } = data;
     const input = {
-      ...data,
+      ...request,
       ...resolveLabsMarket(data, context.project),
       projectId: context.projectId,
+      cachePolicy: uiCachePolicy(refresh),
     };
     if (shouldUseDomainE2eFixtures()) {
       const fixtures = await getDomainE2eFixtures();
@@ -56,10 +59,12 @@ export const getDomainKeywordsPage = createServerFn({ method: "POST" })
   .middleware(requireProjectContext)
   .validator(domainKeywordsPageRequestSchema)
   .handler(async ({ data, context }) => {
+    const { refresh, ...request } = data;
     const input = {
-      ...data,
+      ...request,
       ...resolveLabsMarket(data, context.project),
       projectId: context.projectId,
+      cachePolicy: uiCachePolicy(refresh),
     };
     if (shouldUseDomainE2eFixtures()) {
       const fixtures = await getDomainE2eFixtures();
@@ -73,10 +78,12 @@ export const getDomainPagesPage = createServerFn({ method: "POST" })
   .middleware(requireProjectContext)
   .validator(domainPagesPageRequestSchema)
   .handler(async ({ data, context }) => {
+    const { refresh, ...request } = data;
     const input = {
-      ...data,
+      ...request,
       ...resolveLabsMarket(data, context.project),
       projectId: context.projectId,
+      cachePolicy: uiCachePolicy(refresh),
     };
     if (shouldUseDomainE2eFixtures()) {
       const fixtures = await getDomainE2eFixtures();

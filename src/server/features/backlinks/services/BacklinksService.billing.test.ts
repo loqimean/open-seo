@@ -11,8 +11,11 @@ vi.mock("@/server/lib/r2-cache", () => ({
     async (prefix: string, params: Record<string, unknown>) =>
       `${prefix}:${JSON.stringify(params)}`,
   ),
-  getCached: vi.fn(async () => null),
-  setCached: vi.fn(async () => undefined),
+  readCache: vi.fn(async () => null),
+}));
+
+vi.mock("@/server/features/saved-searches/services/SavedSearchService", () => ({
+  SavedSearchService: { saveSearchResult: vi.fn() },
 }));
 
 vi.mock("@/server/lib/dataforseo", () => ({
@@ -63,7 +66,14 @@ const cache = new Map<string, string>();
 const service = createBacklinksService({
   async get(key) {
     const raw = cache.get(key);
-    return raw ? parseCachedValue(raw) : null;
+    return raw
+      ? {
+          data: parseCachedValue(raw),
+          stale: false,
+          fetchedAt: null,
+          expiresAt: null,
+        }
+      : null;
   },
   async set(key, data) {
     cache.set(key, JSON.stringify(data));

@@ -3,6 +3,7 @@ import {
   TerminalWindowIcon,
   BrainIcon,
   ChartLineIcon,
+  ClockCounterClockwiseIcon,
   ClipboardTextIcon,
   FileTextIcon,
   GlobeIcon,
@@ -59,6 +60,11 @@ const projectNavItems = [
     to: "/p/$projectId/backlinks" as const,
     label: "Backlinks",
     icon: LinkIcon,
+  },
+  {
+    to: "/p/$projectId/saved-searches" as const,
+    label: "Saved Searches",
+    icon: ClockCounterClockwiseIcon,
   },
   {
     to: "/p/$projectId/audit" as const,
@@ -136,6 +142,7 @@ export function getProjectNavGroups(projectId: string) {
         byPath("/p/$projectId/keywords"),
         byPath("/p/$projectId/domain"),
         byPath("/p/$projectId/backlinks"),
+        byPath("/p/$projectId/saved-searches"),
       ],
     },
     {

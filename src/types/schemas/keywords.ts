@@ -1,3 +1,4 @@
+import type { CachePolicy } from "@/shared/cache-policy";
 import { z } from "zod";
 import { TAG_COLOR_KEYS } from "@/shared/tag-colors";
 import {
@@ -43,6 +44,8 @@ export const researchKeywordsSchema = z.object({
   // Clickstream-refined volumes double the DataForSEO request cost; opt-in.
   clickstream: z.boolean().optional().default(false),
   groupKeywords: z.boolean().optional().default(false),
+  /** Skip the cache and pay for a live fetch. Set only by the Refresh button. */
+  refresh: z.boolean().optional(),
 });
 
 export const savedKeywordMetricSchema = z.object({
@@ -187,9 +190,12 @@ export type SaveKeywordsInput = z.infer<typeof saveKeywordsSchema>;
 type ResolvedMarket = { locationCode: number; languageCode: string };
 export type ResolvedResearchKeywordsInput = Omit<
   ResearchKeywordsInput,
-  keyof ResolvedMarket
+  keyof ResolvedMarket | "refresh"
 > &
-  ResolvedMarket;
+  ResolvedMarket & {
+    /** Unset reads unexpired entries only; the UI sends `stale-ok` or `refresh`. */
+    cachePolicy?: CachePolicy;
+  };
 export type ResolvedSaveKeywordsInput = Omit<
   SaveKeywordsInput,
   keyof ResolvedMarket

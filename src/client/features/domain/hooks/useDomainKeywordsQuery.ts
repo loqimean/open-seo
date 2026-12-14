@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { keepSameTarget } from "./keepSameTarget";
+import { isRefreshing } from "@/client/lib/cache-refresh";
 import { maxCpcInUsd, minCpcInUsd, type Money } from "@/client/lib/money";
 import { useMoney } from "@/client/lib/useMoney";
 import { getDomainKeywordsPage } from "@/serverFunctions/domain";
@@ -86,6 +87,7 @@ export function useDomainKeywordsQuery(input: DomainKeywordsQueryInput) {
           sortMode: input.sortMode,
           sortOrder: input.sortOrder,
           filters: filtersPayload,
+          refresh: isRefreshing(queryKey) || undefined,
         },
       }),
     staleTime: 60_000,

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { keepSameTarget } from "./keepSameTarget";
+import { isRefreshing } from "@/client/lib/cache-refresh";
 import { getDomainPagesPage } from "@/serverFunctions/domain";
 import { toPageSortMode } from "@/client/features/domain/utils";
 import type { ResearchScope } from "@/shared/researchScope";
@@ -51,6 +52,7 @@ export function useDomainPagesQuery(input: DomainPagesQueryInput) {
           sortMode: pageSortMode,
           sortOrder: input.sortOrder,
           filters: input.appliedFilters,
+          refresh: isRefreshing(queryKey) || undefined,
         },
       }),
     staleTime: 60_000,

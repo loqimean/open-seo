@@ -4,6 +4,7 @@ import type {
   BacklinksPageProps,
   BacklinksSearchState,
 } from "./backlinksPageTypes";
+import { isRefreshing } from "@/client/lib/cache-refresh";
 import {
   getErrorCode,
   getStandardErrorMessage,
@@ -101,11 +102,20 @@ export function useBacklinksPageData({
       ? previous
       : undefined;
 
+  const overviewKey = ["backlinksOverview", ...baseQueryKeyParts];
   const overviewQuery = useQuery({
-    queryKey: ["backlinksOverview", ...baseQueryKeyParts],
+    queryKey: overviewKey,
     enabled: targetReady,
     staleTime: BACKLINKS_QUERY_STALE_TIME_MS,
-    queryFn: () => getBacklinksOverview({ data: { projectId, target, scope } }),
+    queryFn: () =>
+      getBacklinksOverview({
+        data: {
+          projectId,
+          target,
+          scope,
+          refresh: isRefreshing(overviewKey) || undefined,
+        },
+      }),
   });
 
   const rowsSort = toSort(
@@ -123,18 +133,19 @@ export function useBacklinksPageData({
     scope,
     !searchState.includeSpam,
   );
+  const rowsKey = [
+    "backlinksRows",
+    ...baseQueryKeyParts,
+    page,
+    pageSize,
+    rowsSort.field,
+    rowsSort.order,
+    rowsFilters,
+    rowsMode,
+    searchState.includeSpam ?? false,
+  ];
   const rowsQuery = useQuery({
-    queryKey: [
-      "backlinksRows",
-      ...baseQueryKeyParts,
-      page,
-      pageSize,
-      rowsSort.field,
-      rowsSort.order,
-      rowsFilters,
-      rowsMode,
-      searchState.includeSpam ?? false,
-    ],
+    queryKey: rowsKey,
     enabled: targetReady && tab === "backlinks" && !rowsFilterError,
     staleTime: BACKLINKS_QUERY_STALE_TIME_MS,
     // Over-budget filters never run the query, so no rows (and no export) may
@@ -149,6 +160,7 @@ export function useBacklinksPageData({
           filters: rowsFilters,
           mode: rowsMode,
           hideSpam: !searchState.includeSpam,
+          refresh: isRefreshing(rowsKey) || undefined,
         },
       }),
   });
@@ -163,16 +175,17 @@ export function useBacklinksPageData({
     () => toReferringDomainsFiltersPayload(filters.domains.values),
     [filters.domains.values],
   );
+  const domainsKey = [
+    "backlinksReferringDomains",
+    ...baseQueryKeyParts,
+    page,
+    pageSize,
+    domainsSort.field,
+    domainsSort.order,
+    domainsFilters,
+  ];
   const referringDomainsQuery = useQuery({
-    queryKey: [
-      "backlinksReferringDomains",
-      ...baseQueryKeyParts,
-      page,
-      pageSize,
-      domainsSort.field,
-      domainsSort.order,
-      domainsFilters,
-    ],
+    queryKey: domainsKey,
     enabled: targetReady && tab === "domains",
     staleTime: BACKLINKS_QUERY_STALE_TIME_MS,
     placeholderData: keepSameTarget,
@@ -183,6 +196,7 @@ export function useBacklinksPageData({
           sortField: domainsSort.field,
           sortOrder: domainsSort.order,
           filters: domainsFilters,
+          refresh: isRefreshing(domainsKey) || undefined,
         },
       }),
   });
@@ -197,16 +211,17 @@ export function useBacklinksPageData({
     () => toTopPagesFiltersPayload(filters.pages.values),
     [filters.pages.values],
   );
+  const pagesKey = [
+    "backlinksTopPages",
+    ...baseQueryKeyParts,
+    page,
+    pageSize,
+    pagesSort.field,
+    pagesSort.order,
+    pagesFilters,
+  ];
   const topPagesQuery = useQuery({
-    queryKey: [
-      "backlinksTopPages",
-      ...baseQueryKeyParts,
-      page,
-      pageSize,
-      pagesSort.field,
-      pagesSort.order,
-      pagesFilters,
-    ],
+    queryKey: pagesKey,
     enabled: targetReady && tab === "pages",
     staleTime: BACKLINKS_QUERY_STALE_TIME_MS,
     placeholderData: keepSameTarget,
@@ -217,6 +232,7 @@ export function useBacklinksPageData({
           sortField: pagesSort.field,
           sortOrder: pagesSort.order,
           filters: pagesFilters,
+          refresh: isRefreshing(pagesKey) || undefined,
         },
       }),
   });

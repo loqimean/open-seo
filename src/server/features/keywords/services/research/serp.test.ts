@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
       ) => Promise<unknown>
     >(),
   getCached: vi.fn(),
-  setCached: vi.fn(async () => {}),
+  saveSearchResult: vi.fn(async () => {}),
 }));
 
 vi.mock("cloudflare:workers", () => ({ waitUntil: vi.fn() }));
@@ -20,7 +20,10 @@ vi.mock("cloudflare:workers", () => ({ waitUntil: vi.fn() }));
 vi.mock("@/server/lib/r2-cache", () => ({
   buildCacheKey: mocks.buildCacheKey,
   getCached: mocks.getCached,
-  setCached: mocks.setCached,
+}));
+
+vi.mock("@/server/features/saved-searches/services/SavedSearchService", () => ({
+  SavedSearchService: { saveSearchResult: mocks.saveSearchResult },
 }));
 
 vi.mock("./local-volume", () => ({
@@ -98,7 +101,7 @@ describe("getSerpAnalysis cache depth", () => {
     expect(result.items).toEqual([]);
     // Caching the empty deep result would answer every shallower request with
     // nothing until the entry expires.
-    expect(mocks.setCached).not.toHaveBeenCalled();
+    expect(mocks.saveSearchResult).not.toHaveBeenCalled();
   });
 
   it("serves a depth-100 snapshot for a depth-10 request", async () => {
@@ -132,10 +135,16 @@ describe("getSerpAnalysis cache depth", () => {
       [2, "Second"],
     ]);
     // The deeper snapshot replaces the shallow entry under the same key.
-    expect(mocks.setCached).toHaveBeenCalledWith(
+    expect(mocks.saveSearchResult).toHaveBeenCalledWith(
       "serp:analysis:key",
       expect.objectContaining({ depth: 100 }),
       expect.any(Number),
+      expect.objectContaining({
+        projectId: "proj_1",
+        type: "serp",
+        kind: "serp:analysis",
+        query: "seo tools",
+      }),
     );
   });
 
@@ -171,6 +180,6 @@ describe("getSerpAnalysis cache depth", () => {
       getSerpAnalysis({ ...input, depth: 10 }, billingCustomer),
     ).rejects.toMatchObject({ code: "UPSTREAM_UNAVAILABLE" });
 
-    expect(mocks.setCached).not.toHaveBeenCalled();
+    expect(mocks.saveSearchResult).not.toHaveBeenCalled();
   });
 });

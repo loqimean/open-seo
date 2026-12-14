@@ -3,6 +3,7 @@ import { ClockCounterClockwiseIcon } from "@phosphor-icons/react";
 import { formatLocationLabel } from "@/shared/keyword-locations";
 import type { KeywordResearchControllerState } from "@/client/features/keywords/page/types";
 import type { SearchTab } from "@/client/features/search-tabs/types";
+import { CacheStaleNotice } from "@/client/features/saved-searches/CacheStaleNotice";
 import { OverviewPanel } from "./OverviewPanel";
 import {
   ConfirmAction,
@@ -17,6 +18,8 @@ import { SearchBar } from "./SearchBar";
 import { SelectionDock } from "./SelectionDock";
 import { StartPanels } from "./StartPanels";
 import { LoadingPanels, NoResults, ResearchError } from "./States";
+
+const STALE_QUERIES = ["keywordResearch"] as const;
 
 type Props = {
   controller: KeywordResearchControllerState;
@@ -104,7 +107,11 @@ export function KeywordResearchLayout({
         dock={showDock ? <SelectionDock controller={controller} /> : null}
       >
         {controller.hasSearched ? (
-          <Results controller={controller} onResearch={onResearch} />
+          <Results
+            controller={controller}
+            projectId={projectId}
+            onResearch={onResearch}
+          />
         ) : (
           <StartPanels controller={controller} projectId={projectId} />
         )}
@@ -116,9 +123,11 @@ export function KeywordResearchLayout({
 
 function Results({
   controller,
+  projectId,
   onResearch,
 }: {
   controller: KeywordResearchControllerState;
+  projectId: string;
   onResearch: (keyword: string) => void;
 }): ReactNode {
   if (controller.isLoading) {
@@ -142,6 +151,7 @@ function Results({
       {error ? (
         <ResearchError controller={controller} message={error} inline />
       ) : null}
+      <CacheStaleNotice projectId={projectId} queries={STALE_QUERIES} />
       {controller.overviewKeyword ? (
         <OverviewPanel
           controller={controller}

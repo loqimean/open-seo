@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { BacklinksService } from "@/server/features/backlinks/services/BacklinksService";
 import { requireProjectContext } from "@/serverFunctions/middleware";
+import { uiCachePolicy } from "@/shared/cache-policy";
 import {
   backlinksOverviewInputSchema,
   backlinksRowsPageRequestSchema,
@@ -23,8 +24,13 @@ export const getBacklinksOverview = createServerFn({
         scope: data.scope,
       },
       context,
+      undefined,
+      uiCachePolicy(data.refresh),
     );
-    return profile.overview;
+    // Spread only when there's a stale note, so a fresh overview is unchanged.
+    return profile.stale
+      ? { ...profile.overview, stale: profile.stale }
+      : profile.overview;
   });
 
 export const getBacklinksRows = createServerFn({
@@ -33,9 +39,12 @@ export const getBacklinksRows = createServerFn({
   .middleware(requireProjectContext)
   .validator(backlinksRowsPageRequestSchema)
   .handler(({ data, context }) =>
-    BacklinksService.profileBacklinksPage(data, context, {
-      hideSpam: data.hideSpam ?? true,
-    }),
+    BacklinksService.profileBacklinksPage(
+      data,
+      context,
+      { hideSpam: data.hideSpam ?? true },
+      uiCachePolicy(data.refresh),
+    ),
   );
 
 export const getBacklinksReferringDomains = createServerFn({
@@ -48,6 +57,7 @@ export const getBacklinksReferringDomains = createServerFn({
       data,
       context,
       WEB_SPAM_OPTIONS,
+      uiCachePolicy(data.refresh),
     ),
   );
 
@@ -57,5 +67,9 @@ export const getBacklinksTopPages = createServerFn({
   .middleware(requireProjectContext)
   .validator(topPagesPageRequestSchema)
   .handler(({ data, context }) =>
-    BacklinksService.profileTopPagesPage(data, context),
+    BacklinksService.profileTopPagesPage(
+      data,
+      context,
+      uiCachePolicy(data.refresh),
+    ),
   );

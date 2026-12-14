@@ -15,7 +15,14 @@ const inMemoryCache = new Map<string, string>();
 const service = createBacklinksService({
   async get(key) {
     const raw = inMemoryCache.get(key);
-    return raw ? parseCachedValue(raw) : null;
+    return raw
+      ? {
+          data: parseCachedValue(raw),
+          stale: false,
+          fetchedAt: null,
+          expiresAt: null,
+        }
+      : null;
   },
   async set(key, data) {
     inMemoryCache.set(key, JSON.stringify(data));

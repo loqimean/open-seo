@@ -1,5 +1,13 @@
 import { waitUntil } from "cloudflare:workers";
-import { buildCacheKey, getCached, setCached } from "@/server/lib/r2-cache";
+import {
+  buildCacheKey,
+  getCached,
+  readCache,
+  setCached,
+} from "@/server/lib/r2-cache";
+import type { CachePolicy } from "@/shared/cache-policy";
+import { SavedSearchService } from "@/server/features/saved-searches/services/SavedSearchService";
+import type { WithStale } from "@/types/schemas/saved-searches";
 import { z } from "zod";
 import type { BillingCustomerContext } from "@/server/billing/subscription";
 import type { CreditFeature } from "@/shared/billing-credit-features";
@@ -30,11 +38,13 @@ const domainOverviewResultSchema = z.object({
   fetchedAt: z.string(),
 });
 
-type DomainOverviewResult = z.infer<typeof domainOverviewResultSchema> & {
-  /** Requested research scope, echoed for display. */
-  scope: ResearchScope;
-  displayTarget: string;
-};
+type DomainOverviewResult = WithStale<
+  z.infer<typeof domainOverviewResultSchema> & {
+    /** Requested research scope, echoed for display. */
+    scope: ResearchScope;
+    displayTarget: string;
+  }
+>;
 
 async function getOverview(
   input: {
@@ -43,6 +53,8 @@ async function getOverview(
     scope?: ResearchScope;
     locationCode: number;
     languageCode: string;
+    /** `stale-ok` serves an expired copy (marked `stale`) instead of paying again. */
+    cachePolicy?: CachePolicy;
   },
   billingCustomer: BillingCustomerContext,
   metering: MeteringOverrides = {},
@@ -61,13 +73,14 @@ async function getOverview(
     languageCode: input.languageCode,
   });
 
-  const cachedRaw = await getCached(cacheKey);
-  const cached = domainOverviewResultSchema.safeParse(cachedRaw);
-  if (cached.success && cached.data.hasData) {
+  const hit = await readCache(cacheKey, input.cachePolicy);
+  const cached = domainOverviewResultSchema.safeParse(hit?.data);
+  if (hit && cached.success && cached.data.hasData) {
     return {
       ...cached.data,
       scope: target.scope,
       displayTarget: target.display,
+      ...(hit.stale ? { stale: { fetchedAt: cached.data.fetchedAt } } : {}),
     };
   }
 
@@ -104,11 +117,22 @@ async function getOverview(
     // waitUntil, not void: workerd cancels unregistered pending I/O once the
     // response is sent, so a fire-and-forget put never persists the cache.
     waitUntil(
-      setCached(cacheKey, stored, DOMAIN_OVERVIEW_TTL_SECONDS).catch(
-        (error) => {
-          console.error("domain.overview.cache-write failed:", error);
+      SavedSearchService.saveSearchResult(
+        cacheKey,
+        stored,
+        DOMAIN_OVERVIEW_TTL_SECONDS,
+        {
+          projectId: input.projectId,
+          type: "domain",
+          kind: "domain:overview",
+          query: domain,
+          scope: target.scope,
+          locationCode: input.locationCode,
+          languageCode: input.languageCode,
         },
-      ),
+      ).catch((error) => {
+        console.error("domain.overview.cache-write failed:", error);
+      }),
     );
   }
 

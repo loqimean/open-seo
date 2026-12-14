@@ -17,6 +17,7 @@ import { KeywordSuggestionService } from "@/server/features/keywords/services/Ke
 import { recordResearchStep } from "@/server/features/activation/researchActivation";
 import { requireProjectContext } from "@/serverFunctions/middleware";
 import { resolveMarket } from "@/shared/keyword-locations";
+import { uiCachePolicy } from "@/shared/cache-policy";
 
 function shouldUseKeywordE2eFixtures() {
   return import.meta.env.VITE_E2E_KEYWORD_FIXTURES === "1";
@@ -30,10 +31,12 @@ export const researchKeywords = createServerFn({ method: "POST" })
   .middleware(requireProjectContext)
   .validator(researchKeywordsSchema)
   .handler(async ({ data, context }) => {
+    const { refresh, ...request } = data;
     const input = {
-      ...data,
+      ...request,
       ...resolveMarket(data, context.project),
       projectId: context.projectId,
+      cachePolicy: uiCachePolicy(refresh),
     };
     if (shouldUseKeywordE2eFixtures()) {
       const fixtures = await getKeywordE2eFixtures();

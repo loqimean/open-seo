@@ -1,0 +1,97 @@
+/* ═══════════════ Stale-data notice (domain, backlinks, keywords, saved searches) ═══════════════ */
+.o-stale-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 8px 8px 14px;
+  border-radius: var(--o-r-ctl);
+  background: var(--o-warn-tint);
+  color: var(--o-ink);
+  font-size: var(--o-t-sm);
+  line-height: 20px;
+}
+.o-stale-note > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--o-warn);
+}
+.o-stale-note > span {
+  flex: 1;
+  min-width: 0;
+}
+.o-stale-note .o-btn {
+  flex: none;
+}
+
+/* ═══════════════ Saved searches ═══════════════ */
+.o-area-saved-searches .o-ss-query {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.o-area-saved-searches .o-ss-query > a {
+  flex: none;
+  max-width: 65%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--o-ink);
+  font-weight: 500;
+  text-decoration: none;
+}
+.o-area-saved-searches .o-ss-query > a:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--o-line-2);
+  text-underline-offset: 3px;
+}
+.o-area-saved-searches .o-ss-detail {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--o-ink-3);
+  font-size: var(--o-t-xs);
+}
+.o-area-saved-searches .o-ss-kind {
+  color: var(--o-ink-2);
+}
+.o-area-saved-searches .o-ss-when {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--o-ink-2);
+  white-space: nowrap;
+}
+.o-area-saved-searches .o-ss-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: var(--o-warn-tint);
+  color: var(--o-warn);
+  font-size: var(--o-t-xs);
+  font-weight: 500;
+  line-height: 1;
+}
+.o-area-saved-searches .o-ss-loading {
+  padding: 24px var(--o-pad);
+  color: var(--o-ink-2);
+}
+.o-area-saved-searches .o-ss-stats {
+  margin: 0;
+  padding: 4px var(--o-pad) 20px;
+}
+.o-area-saved-searches .o-ss-cell {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.o-area-saved-searches .o-stale-note {
+  margin-bottom: 16px;
+}
