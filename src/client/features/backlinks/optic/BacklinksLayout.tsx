@@ -15,6 +15,7 @@ import { LookupBar } from "./LookupBar";
 import { OverviewPanel } from "./OverviewPanel";
 import { StartPanels } from "./StartPanels";
 import { LoadingPanels, LookupError } from "./States";
+import { SavedSearchesLink } from "@/client/features/saved-searches/SavedSearchesLink";
 
 const STALE_QUERIES = [
   "backlinksOverview",
@@ -102,20 +103,24 @@ export function BacklinksLayout({
                 />
               }
               actions={
-                <button
-                  type="button"
-                  className="o-btn o-btn-quiet o-sm"
-                  onClick={onShowRecent}
-                >
-                  <ClockCounterClockwiseIcon aria-hidden />
-                  Recent lookups
-                </button>
+                <>
+                  <SavedSearchesLink projectId={projectId} />
+                  <button
+                    type="button"
+                    className="o-btn o-btn-quiet o-sm"
+                    onClick={onShowRecent}
+                  >
+                    <ClockCounterClockwiseIcon aria-hidden />
+                    Recent lookups
+                  </button>
+                </>
               }
             />
           ) : (
             <PageHead
               title="Backlinks"
               description="See who links to a site, the links it won and lost, and which of its pages earn them."
+              actions={<SavedSearchesLink projectId={projectId} />}
             />
           )
         }
