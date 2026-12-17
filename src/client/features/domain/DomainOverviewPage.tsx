@@ -68,6 +68,7 @@ import type {
   KeywordRow,
   SortOrder,
 } from "@/client/features/domain/types";
+import { SavedSearchesLink } from "@/client/features/saved-searches/SavedSearchesLink";
 
 type Props = {
   projectId: string;
@@ -660,23 +661,27 @@ export function DomainOverviewPage({
                 />
               }
               actions={
-                <button
-                  type="button"
-                  className="o-btn o-btn-quiet o-sm"
-                  onClick={() => {
-                    searchTabs.setActiveTab(null);
-                    onShowRecentSearches();
-                  }}
-                >
-                  <ClockCounterClockwiseIcon aria-hidden />
-                  Recent searches
-                </button>
+                <>
+                  <SavedSearchesLink projectId={projectId} />
+                  <button
+                    type="button"
+                    className="o-btn o-btn-quiet o-sm"
+                    onClick={() => {
+                      searchTabs.setActiveTab(null);
+                      onShowRecentSearches();
+                    }}
+                  >
+                    <ClockCounterClockwiseIcon aria-hidden />
+                    Recent searches
+                  </button>
+                </>
               }
             />
           ) : (
             <PageHead
               title="Domain Overview"
               description="See what brings a site its search traffic."
+              actions={<SavedSearchesLink projectId={projectId} />}
             />
           )
         }

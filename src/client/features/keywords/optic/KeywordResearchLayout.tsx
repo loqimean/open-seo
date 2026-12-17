@@ -18,6 +18,7 @@ import { SearchBar } from "./SearchBar";
 import { SelectionDock } from "./SelectionDock";
 import { StartPanels } from "./StartPanels";
 import { LoadingPanels, NoResults, ResearchError } from "./States";
+import { SavedSearchesLink } from "@/client/features/saved-searches/SavedSearchesLink";
 
 const STALE_QUERIES = ["keywordResearch"] as const;
 
@@ -85,21 +86,25 @@ export function KeywordResearchLayout({
                 />
               }
               actions={
-                <button
-                  type="button"
-                  className="o-btn o-btn-quiet o-sm"
-                  data-testid="keyword-research-recent-searches"
-                  onClick={onShowRecentSearches}
-                >
-                  <ClockCounterClockwiseIcon aria-hidden />
-                  Recent searches
-                </button>
+                <>
+                  <SavedSearchesLink projectId={projectId} />
+                  <button
+                    type="button"
+                    className="o-btn o-btn-quiet o-sm"
+                    data-testid="keyword-research-recent-searches"
+                    onClick={onShowRecentSearches}
+                  >
+                    <ClockCounterClockwiseIcon aria-hidden />
+                    Recent searches
+                  </button>
+                </>
               }
             />
           ) : (
             <PageHead
               title="Keyword Research"
               description="Find keyword ideas, how often people search for them, and who ranks today."
+              actions={<SavedSearchesLink projectId={projectId} />}
             />
           )
         }
